@@ -73,14 +73,11 @@ UPLOAD_ALLOWED_MEDIA_TYPES = [
     "application/wps-office.xls",
     "application/wps-office.docx",
     "application/wps-office.pptx",
-    # 音频（上传时调用音频转写模型解析）
+    # 音频（上传时调用音频转写模型解析；M4A/3GP/AAC/AMR/MP4 按产品要求禁止上传）
     "audio/mpeg",  # mp3
-    "audio/mp4",  # m4a
-    "audio/x-m4a",
     "audio/wav",
     "audio/x-wav",
     "audio/webm",
-    "audio/aac",
     "audio/ogg",
 ]
 # 生成文件持久化目录（相对项目根；沙箱会话文件在每轮结束后搬运到此目录，
