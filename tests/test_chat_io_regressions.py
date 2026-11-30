@@ -142,6 +142,20 @@ class FileIOTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(files["/workspace/skills/example/nested/data.bin"], b"\x00\xff")
             self.assertEqual(files["/workspace/skills/example/SKILL.md"].decode("utf-8"), "技能")
 
+    async def test_skill_injection_splits_by_file_count_and_isolates_batch_failure(self):
+        mgr = manager()
+        entries = [SimpleNamespace(data=b"x") for _ in range(501)]
+        batches = []
+        async def fake_write(batch):
+            batches.append(len(batch))
+            if len(batches) == 1:
+                raise RuntimeError("simulated 500")
+        sandbox = SimpleNamespace(files=SimpleNamespace(write_files=AsyncMock(side_effect=fake_write)))
+        with patch.object(mgr, "_collect_skill_entries", return_value=entries):
+            await mgr._inject_skills(sandbox, ["/whatever"])
+        # 501 个文件按每批上限 500 切成两批，首批失败不阻断第二批
+        self.assertEqual(batches, [500, 1])
+
     async def test_health_and_ping_register_the_same_lightweight_handler(self):
         tree = ast.parse((ROOT / "app/routes/health.py").read_text(encoding="utf-8-sig"))
         function = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)

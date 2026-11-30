@@ -14,7 +14,7 @@ from app.config import (
     INTENT_CONFIG_PATH,
     SKILL_CONFIG_PATH,
     EXTERNAL_SKILLS_DIR,
-    JWT_REFRESH_EXPIRE_DAYS,
+    JWT_REFRESH_EXPIRE_HOURS,
 )
 from app.agents.registry import load_agent_definitions
 from app.intent.recognizer import load_intent_config
@@ -28,7 +28,8 @@ logger = logging.getLogger(__name__)
 
 # Redis key：用户融合后的配置（登录时写入，会话时读取）
 _REDIS_KEY_USER_CONFIG = "user_config:{user_id}"
-_USER_CONFIG_TTL = 3600 * 24 * JWT_REFRESH_EXPIRE_DAYS   # 与 user_permissions 同 TTL
+# 与 refresh token / user_permissions 同 TTL（JWT_REFRESH_EXPIRE_HOURS）
+_USER_CONFIG_TTL = JWT_REFRESH_EXPIRE_HOURS * 3600
 
 
 async def fuse_user_config(jwt_token: str, permissions: dict) -> dict:

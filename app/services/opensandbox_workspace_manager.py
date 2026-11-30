@@ -19,7 +19,7 @@ import os
 import shlex
 import time
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Iterator, Optional
 
 from opensandbox import Sandbox
 from opensandbox.config import ConnectionConfig
@@ -54,6 +54,12 @@ _DIST_LOCK_POLL_INTERVAL = 0.5   # 等锁轮询间隔（秒）
 _PREPARE_RETRY_TIMES = 2
 _PREPARE_RETRY_DELAY = 1.0
 _MAP_TTL_SAFETY_MARGIN = 60
+
+# ---- 技能文件注入分批配置 ----
+# 单次 write_files 请求体过大会被沙箱代理拒绝（曾观测上万文件整体提交返回 500），
+# 因此按累计字节数与文件数切分为多批提交
+_SKILL_UPLOAD_BATCH_BYTES = 8 * 1024 * 1024   # 单批累计字节上限
+_SKILL_UPLOAD_BATCH_FILES = 500               # 单批文件数上限
 
 # Publish only while owning the creation lease, and never overwrite an existing
 # mapping. A creator whose lease expired cannot expose its sandbox to other Pods.
@@ -848,14 +854,50 @@ class OpenSandboxWorkspaceManager:
         return entries
 
     async def _inject_skills(self, sbx: Sandbox, skill_dirs: list[str]) -> None:
-        """将宿主技能目录内容写入沙箱 /workspace/skills/ 目录。"""
+        """将宿主技能目录内容写入沙箱 /workspace/skills/ 目录。
+
+        单次 write_files 请求体过大会被沙箱代理拒绝（500），故按批切分提交；
+        逐批独立容错，单批失败不阻断其余批次，避免一处失败导致全部技能缺失。
+        """
         entries = await asyncio.to_thread(self._collect_skill_entries, skill_dirs)
         if not entries:
             return
-        try:
-            await sbx.files.write_files(entries)
-        except Exception:
-            logger.warning(f"[opensandbox_ws] 注入技能文件失败 files={len(entries)}")
+        failed = 0
+        for batch in self._iter_skill_batches(entries):
+            try:
+                await sbx.files.write_files(batch)
+            except Exception:
+                failed += len(batch)
+                logger.warning(
+                    f"[opensandbox_ws] 注入技能文件分批失败 batch_files={len(batch)}",
+                    exc_info=True,
+                )
+        if failed:
+            logger.warning(
+                f"[opensandbox_ws] 注入技能文件失败 files={failed}/{len(entries)}"
+            )
+
+    @staticmethod
+    def _iter_skill_batches(entries: list[WriteEntry]) -> Iterator[list[WriteEntry]]:
+        """按累计字节数与文件数上限切分写入批次，避免单次请求体过大。
+
+        单个文件自身超过字节上限时单独成批，无法再切分。
+        """
+        batch: list[WriteEntry] = []
+        size = 0
+        for entry in entries:
+            data = entry.data
+            entry_size = len(data) if isinstance(data, (bytes, bytearray)) else len(str(data))
+            if batch and (
+                size + entry_size > _SKILL_UPLOAD_BATCH_BYTES
+                or len(batch) >= _SKILL_UPLOAD_BATCH_FILES
+            ):
+                yield batch
+                batch, size = [], 0
+            batch.append(entry)
+            size += entry_size
+        if batch:
+            yield batch
 
     async def get_workspace(
         self, user_id: str, session_id: str

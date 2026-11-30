@@ -28,8 +28,8 @@ JWT_ALGORITHM = "HS256"
 JWT_SECRET = _resolve_secret(os.getenv("JWT_SECRET", ""), _CONFIG_KEY)
 if JWT_SECRET.strip() in ("", "please-change-this-secret"):
     raise RuntimeError("请配置独立的 JWT_SECRET，不能使用空值或旧的默认密钥")
-JWT_EXPIRE_HOURS = int(os.getenv("JWT_EXPIRE_HOURS", "8"))
-JWT_REFRESH_EXPIRE_DAYS = int(os.getenv("JWT_REFRESH_EXPIRE_DAYS", "7"))
+JWT_EXPIRE_HOURS = int(os.getenv("JWT_EXPIRE_HOURS", "1"))
+JWT_REFRESH_EXPIRE_HOURS = int(os.getenv("JWT_REFRESH_EXPIRE_HOURS", "10"))
 
 # Redis 配置（保留，用于其他需求）
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
@@ -61,6 +61,7 @@ UPLOAD_ALLOWED_MEDIA_TYPES = [
     "image/webp",
     "application/pdf",
     "text/plain",
+    "text/markdown",  # md：浏览器对 .md 可能上报 text/markdown 而非 text/plain
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",  # docx
     "application/msword",  # doc
     "text/csv",  # csv

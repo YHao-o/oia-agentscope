@@ -80,7 +80,7 @@ async def fetch_external_intents(jwt_token: str) -> List[dict]:
         ]
         status=0 表示禁用（返回前已剔除）；字段缺失/None 视为启用。
     """
-    if os.getenv("AUTH_MOCK", "true").lower() == "true":
+    if os.getenv("AUTH_MOCK", "false").lower() == "true":
         logger.info("[mng_service] AUTH_MOCK=true，返回内置 mock 外部意图")
         return _MOCK_EXTERNAL_INTENTS
     if not MNG_INTENT_URL:
@@ -286,7 +286,12 @@ def merge_external_into_memory(
             continue
 
         agent_id = agent_data.get("id", "")
-        # 白名单检查
+        # 白名单检查（打印比对明细，便于定位 id 类型/取值不一致）
+        logger.warning(
+            f"[mng_service] agent 比对 intent={intent_code} "
+            f"agent.id={agent_id!r}({type(agent_id).__name__}) "
+            f"whitelist={sorted(map(str, agent_whitelist))}"
+        )
         if agent_id not in agent_whitelist:
             logger.info(
                 f"[mng_service] 外部 agent '{agent_id}' 不在白名单中，跳过"

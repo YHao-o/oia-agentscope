@@ -17,7 +17,7 @@ _MOCK_DIR = Path(__file__).resolve().parents[2] / "config" / "mock"
 
 def _is_auth_mock() -> bool:
     """与 user_dao 的 AUTH_MOCK 判定保持同一模式。"""
-    return os.getenv("AUTH_MOCK", "true").lower() == "true"
+    return os.getenv("AUTH_MOCK", "false").lower() == "true"
 
 
 def _load_mock_response(filename: str) -> dict:

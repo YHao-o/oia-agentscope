@@ -1,5 +1,6 @@
 import os
 import asyncio
+from datetime import datetime, timezone, timedelta
 import uvicorn
 import redis.asyncio as aioredis
 import aiomysql
@@ -51,6 +52,13 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     # P0-2: 结构化日志初始化（必须在所有业务初始化之前，保证后续日志可被采集）
     setup_logging()
+
+    # agentscope 事件（REPLY_START/MODEL_CALL_* 等）的 created_at 默认取进程本地时区，
+    # 容器内为 UTC 会与其它北京时间字段不一致。此处注入北京时间工厂，统一为 +08:00。
+    from agentscope._utils._common import set_timestamp_factory
+    set_timestamp_factory(
+        lambda: datetime.now(timezone(timedelta(hours=8))).isoformat()
+    )
 
     # 初始化模型配置
     model_config = load_model_config(MODEL_CONFIG_PATH)

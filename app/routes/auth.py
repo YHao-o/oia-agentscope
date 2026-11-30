@@ -28,7 +28,7 @@ from app.services.auth_service import (
     get_user_permissions,
 )
 from tools.policy_qa_tools import resolve_user_kb_names
-from app.config import JWT_EXPIRE_HOURS, JWT_REFRESH_EXPIRE_DAYS
+from app.config import JWT_EXPIRE_HOURS, JWT_REFRESH_EXPIRE_HOURS
 
 router = APIRouter()
 
@@ -194,7 +194,8 @@ async def _build_auth_success(result: dict, request: Request) -> dict:
         "role": user_info.get("role", ""),
     }
     token = create_access_token(token_payload)
-    # 同时签发 refresh token（固定有效期 7 天，不滚动刷新）
+    # 同时签发 refresh token（有效期 JWT_REFRESH_EXPIRE_HOURS，不滚动刷新：
+    # 过期后必须重新登录，登录时会重新融合 mng 配置）
     refresh_token = create_refresh_token(token_payload)
 
     # 异步上报 mng 用户活跃（fire-and-forget，失败不影响登录）
@@ -243,7 +244,7 @@ async def _build_auth_success(result: dict, request: Request) -> dict:
         "token_type": "bearer",
         "expires_in": JWT_EXPIRE_HOURS * 3600,
         "refresh_token": refresh_token,
-        "refresh_expires_in": JWT_REFRESH_EXPIRE_DAYS * 86400,
+        "refresh_expires_in": JWT_REFRESH_EXPIRE_HOURS * 3600,
         "user_info": user_info,
         "agent_access": _build_agent_access(permissions),
         "skill_blacklist": permissions["skill_blacklist"],
@@ -253,6 +254,7 @@ async def _build_auth_success(result: dict, request: Request) -> dict:
 
 @router.post("/login")
 async def login(request: Request, login_req: LoginRequest):
+    print(login_req)
     result = await verify_login(login_req.username, login_req.password)
     if not result.get("verification"):
         # mng 模式下透传 mng 的 code/message；mock 失败回退 401

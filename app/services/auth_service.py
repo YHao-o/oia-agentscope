@@ -4,14 +4,19 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 
-from app.config import JWT_ALGORITHM, JWT_SECRET, JWT_EXPIRE_HOURS, JWT_REFRESH_EXPIRE_DAYS
+from app.config import (
+    JWT_ALGORITHM,
+    JWT_SECRET,
+    JWT_EXPIRE_HOURS,
+    JWT_REFRESH_EXPIRE_HOURS,
+)
 
 logger = logging.getLogger(__name__)
 
 # Redis key 前缀：用户权限数据
 _REDIS_KEY_PERMISSIONS = "user_permissions:{user_id}"
-# 权限数据在 Redis 中的默认 TTL（秒），与 JWT_REFRESH 过期时间一致
-_PERMISSIONS_TTL = 3600 * 24 * JWT_REFRESH_EXPIRE_DAYS
+# 权限数据 TTL（秒），与 refresh token 同步过期（JWT_REFRESH_EXPIRE_HOURS）
+_PERMISSIONS_TTL = JWT_REFRESH_EXPIRE_HOURS * 3600
 
 
 def create_access_token(payload: dict, expire_hours: int = JWT_EXPIRE_HOURS) -> str:
@@ -35,12 +40,12 @@ def decode_access_token(token: str) -> dict:
     return payload
 
 
-def create_refresh_token(payload: dict, expire_days: int = JWT_REFRESH_EXPIRE_DAYS) -> str:
-    """生成 refresh JWT, 默认按 JWT_REFRESH_EXPIRE_DAYS 过期（天）。"""
+def create_refresh_token(payload: dict, expire_hours: int = JWT_REFRESH_EXPIRE_HOURS) -> str:
+    """生成 refresh JWT, 默认按 JWT_REFRESH_EXPIRE_HOURS 过期（小时）。"""
     now = datetime.now(timezone.utc)
     body = payload.copy()
     body["iat"] = int(now.timestamp())
-    body["exp"] = int((now + timedelta(days=expire_days)).timestamp())
+    body["exp"] = int((now + timedelta(hours=expire_hours)).timestamp())
     body["type"] = "refresh"
     return jwt.encode(body, JWT_SECRET, algorithm=JWT_ALGORITHM)
 

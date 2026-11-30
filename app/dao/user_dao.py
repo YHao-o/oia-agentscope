@@ -161,7 +161,7 @@ async def verify_login(username: str, password: str) -> dict:
 
     当 AUTH_MOCK=true 时使用内置模拟数据; 否则请求 mng 管理中心。
     """
-    if os.getenv("AUTH_MOCK", "true").lower() == "true":
+    if os.getenv("AUTH_MOCK", "false").lower() == "true":
         user = _MOCK_USERS.get(username)
         if user and user["password"] == password:
             return {
@@ -216,7 +216,7 @@ async def register_via_mng(username: str, password: str, name: str = "", departm
 
 async def register(username: str, password: str, name: str = "", department: str = "") -> dict:
     """注册用户。AUTH_MOCK=true 时返回模拟新用户；否则调用 mng 注册。"""
-    if os.getenv("AUTH_MOCK", "true").lower() == "true":
+    if os.getenv("AUTH_MOCK", "false").lower() == "true":
         # 模拟注册成功：返回新账号结构（空权限）
         return {
             "verification": True,

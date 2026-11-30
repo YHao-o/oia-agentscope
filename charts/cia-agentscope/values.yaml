@@ -116,7 +116,7 @@ api:
 
   # ---- 第三方管理系统登录校验（true 时使用模拟数据） ----
   auth:
-    mock: true
+    mock: false
     apiUrl: "https://example.com/api/auth/verify"
 
   # ---- 会话存储 ----
