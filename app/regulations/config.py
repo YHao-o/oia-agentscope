@@ -17,6 +17,13 @@ REGULATIONS_KB_INTERNAL_TOKEN = os.getenv("REGULATIONS_KB_INTERNAL_TOKEN", "")
 REGULATIONS_TOP_K_OVERRIDE = int(os.getenv("REGULATIONS_TOP_K_OVERRIDE", "20"))
 REGULATIONS_RERANK_TOP_K_OVERRIDE = int(os.getenv("REGULATIONS_RERANK_TOP_K_OVERRIDE", "5"))
 
+# ---- 领域门禁开关 ----
+# 首轮出域拒答总开关；false 时所有问题一律进入理解/检索。
+# 工具化部署（宿主已做意图/领域判断）建议设为 false。
+REGULATIONS_DOMAIN_GATE_ENABLED = os.getenv(
+    "REGULATIONS_DOMAIN_GATE_ENABLED", "true"
+).strip().lower() in ("1", "true", "yes", "on")
+
 # ---- query 理解与改写开关 ----
 # query 理解总开关（false 时直接用原 query 检索）
 REGULATIONS_QUERY_UNDERSTANDING_ENABLED = os.getenv(
