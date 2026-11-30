@@ -8,6 +8,10 @@
 > 决策记录（2026-11-30）：采用环境变量控制，**不改工具调用代码**。门禁开关默认
 > `true` 保持现状，生产通过 env（及 helm values）设为 `false` 后重启生效。唯一的一次性
 > 代码改动是引入 `REGULATIONS_DOMAIN_GATE_ENABLED` 常量并接入 `qa_graph.understand_node`。
+>
+> 后续（2026-11-30）：按“直接按工具化配置”要求，chart 默认 `values.yaml` 也设为工具化
+> （`domainGateEnabled=false`、`rerankTopKOverride=10`、`query.understandingEnabled=false`），
+> `.env.example` 同步；代码在 env 未设置时仍默认 `true`。
 
 ## 背景与意图
 

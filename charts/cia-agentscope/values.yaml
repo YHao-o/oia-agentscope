@@ -177,12 +177,12 @@ api:
       internalToken: ""
     # 检索参数覆盖
     topKOverride: 20
-    rerankTopKOverride: 5
-    # 首轮出域拒答总开关；工具化部署建议 false（宿主已判意图/领域）
-    domainGateEnabled: true
+    rerankTopKOverride: 10
+    # 首轮出域拒答总开关；本应用为工具化部署，默认关闭（宿主已判意图/领域）
+    domainGateEnabled: false
     # Query 理解与改写开关
     query:
-      understandingEnabled: true
+      understandingEnabled: false
       rewriteHydeEnabled: true
       rewriteStepbackEnabled: true
       rewriteLlmClassifyEnabled: true
