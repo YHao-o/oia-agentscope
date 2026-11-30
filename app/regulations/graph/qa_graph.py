@@ -11,6 +11,7 @@ from langgraph.types import RunnableConfig
 from langchain_core.prompts import ChatPromptTemplate
 
 from app.regulations.config import (
+    REGULATIONS_DOMAIN_GATE_ENABLED,
     REGULATIONS_QUERY_UNDERSTANDING_ENABLED,
     REGULATIONS_QUERY_REWRITE_HYDE_ENABLED,
     REGULATIONS_QUERY_REWRITE_STEPBACK_ENABLED,
@@ -107,7 +108,7 @@ async def understand_node(state: QAState, config: RunnableConfig) -> dict[str, A
     """Query 理解：分类 + 实体 + 业务意图 + 改写 + HyDE/Step-back，产出多路检索 query 或澄清。"""
     # ── 领域门禁：出域问题（百科等）直接拒答，不进理解/检索 ──
     # 只在会话首轮（无历史）判断：多轮追问视为延续既定主题，不重复判域。
-    if not state.get("history"):
+    if REGULATIONS_DOMAIN_GATE_ENABLED and not state.get("history"):
         entities = extract_entities(state["query"])
         rewrite_llm = get_rewrite_llm(_require_model_cfg())
 

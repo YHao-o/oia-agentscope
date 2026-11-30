@@ -28,6 +28,13 @@ api:
   opensandbox:
     poolSize: 0
 
+  # 制度问答：工具化部署关闭二次门禁与二次改写，扩大重排召回
+  regulations:
+    domainGateEnabled: false
+    rerankTopKOverride: 10
+    query:
+      understandingEnabled: false
+
   # 敏感项全部走集群中已存在的 Secret，避免明文入库
   # kubectl -n oia create secret generic oia-agentscope-secret \
   #   --from-literal=CONFIG_DECRYPT_KEY='<加密主密钥>' \

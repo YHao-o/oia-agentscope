@@ -200,6 +200,7 @@ REGULATIONS_KB_API_BASE_URL: {{ .Values.api.regulations.kb.baseUrl | quote }}
 {{ include "oia-agentscope.api.env" (dict "ctx" . "name" "REGULATIONS_KB_INTERNAL_TOKEN" "value" .Values.api.regulations.kb.internalToken "field" "kbInternalToken") }}
 REGULATIONS_TOP_K_OVERRIDE: {{ .Values.api.regulations.topKOverride | quote }}
 REGULATIONS_RERANK_TOP_K_OVERRIDE: {{ .Values.api.regulations.rerankTopKOverride | quote }}
+REGULATIONS_DOMAIN_GATE_ENABLED: {{ .Values.api.regulations.domainGateEnabled | quote }}
 REGULATIONS_QUERY_UNDERSTANDING_ENABLED: {{ .Values.api.regulations.query.understandingEnabled | quote }}
 REGULATIONS_QUERY_REWRITE_HYDE_ENABLED: {{ .Values.api.regulations.query.rewriteHydeEnabled | quote }}
 REGULATIONS_QUERY_REWRITE_STEPBACK_ENABLED: {{ .Values.api.regulations.query.rewriteStepbackEnabled | quote }}
