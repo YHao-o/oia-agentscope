@@ -265,8 +265,8 @@ async def _load_history_messages(session_service: Any, session_id: Optional[str]
             {
                 "role": m.get("role", "user"),
                 "content": m.get("content", ""),
-                # 保留 agent_ids 供 generate_response 推断本轮默认 agent_id
-                # （同一会话内保持 agent 一致，避免多轮上下文断裂）
+                # 保留 agent_ids 供 generate_response 记录智能体切换诊断
+                # （不再用于推断缺省 agent_id，上下文由会话历史注入保证）
                 "agent_ids": m.get("agent_ids", []) or [],
             }
             for m in saved
@@ -709,10 +709,24 @@ async def _finalize_trace(
             await session_service.save_latest_trace_id(session_id, trace_id)
 
 
+_ENV_PLACEHOLDER = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _expand_env_placeholders(value):
+    """递归展开配置中的 ${ENV_NAME} 占位符（从环境变量取值，未设置置空）。"""
+    if isinstance(value, str):
+        return _ENV_PLACEHOLDER.sub(lambda m: os.getenv(m.group(1), ""), value)
+    if isinstance(value, dict):
+        return {k: _expand_env_placeholders(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_expand_env_placeholders(v) for v in value]
+    return value
+
+
 def load_model_config(config_path: str = MODEL_CONFIG_PATH) -> dict:
-    """加载模型配置"""
+    """加载模型配置（api_key 等敏感项写 ${ENV_NAME} 占位符，从 .env/环境变量注入）"""
     with open(config_path, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+        return _expand_env_placeholders(yaml.safe_load(f))
 
 
 class _PatchedOpenAIChatModel(OpenAIChatModel):
@@ -980,12 +994,9 @@ async def generate_response(
         agent_id, session_id, last_assistant_agent_ids,
     )
 
-    # 未显式指定 agent_id 时，从历史消息推断本会话最后一次使用的 agent_id，
-    # 保证同一会话内 agent 一致、多轮上下文连续。
-    # 背景：agent_states 表主键为 (session_id, agent_id)，若本轮 agent_id 与
-    # 上轮不同（如上轮走编排命中外部意图 agent=UUID、本轮意图识别为
-    # general_agent），则加载不到上轮状态，模型 context 为空、多轮对话断裂。
-    # 仅当上一轮是单 agent 时才推断；多 agent 编排轮次保留编排路径不变。
+    # 显式传入 agent_id 时记录与历史最后一轮的差异（便于排查智能体切换）。
+    # 未传 agent_id 时不再从历史推断：不传即表示按当前输入重新走意图识别与编排，
+    # 多轮上下文由会话历史注入保证（见 agent_state_store.inject_session_context）。
     inferred_agent_id = None
     for m in reversed(history_messages):
         if m.get("role") == "assistant":
@@ -994,27 +1005,12 @@ async def generate_response(
                 inferred_agent_id = aids[0]
             break
 
-    if inferred_agent_id:
-        if not agent_id:
-            # 前端未指定 agent_id：从历史推断，保证同一会话内 agent 一致、
-            # 多轮上下文连续（agent_states 按 session_id+agent_id 分库存储）。
-            agent_id = inferred_agent_id
-            logger.info(
-                "[chat_service] 未指定 agent_id，从历史推断为 %s session=%s",
-                agent_id, session_id,
-            )
-        elif agent_id != inferred_agent_id:
-            # 前端显式传入了与历史不同的 agent_id：尊重用户的显式选择，
-            # 不强制回退到历史智能体。否则用户在同一会话内切换智能体时
-            # 实际执行的仍是旧智能体，导致新智能体绑定的工具（如
-            # regulations_agent 的 policy_qa）不可用。
-            # 代价是新智能体加载不到旧智能体的多轮上下文，但这是用户
-            # 主动切换的预期行为。
-            logger.info(
-                "[chat_service] 用户显式切换智能体：前端传入=%s 历史最后一轮=%s，"
-                "使用前端传入的 agent_id session=%s",
-                agent_id, inferred_agent_id, session_id,
-            )
+    if agent_id and inferred_agent_id and agent_id != inferred_agent_id:
+        logger.info(
+            "[chat_service] 用户显式切换智能体：前端传入=%s 历史最后一轮=%s，"
+            "使用前端传入的 agent_id session=%s",
+            agent_id, inferred_agent_id, session_id,
+        )
 
     final_output_parts: List[str] = []
     # 制度问答引用（从编排流 policy_qa_citations 事件累积，随 assistant 消息落库）

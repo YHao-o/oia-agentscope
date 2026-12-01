@@ -254,7 +254,6 @@ async def _build_auth_success(result: dict, request: Request) -> dict:
 
 @router.post("/login")
 async def login(request: Request, login_req: LoginRequest):
-    print(login_req)
     result = await verify_login(login_req.username, login_req.password)
     if not result.get("verification"):
         # mng 模式下透传 mng 的 code/message；mock 失败回退 401

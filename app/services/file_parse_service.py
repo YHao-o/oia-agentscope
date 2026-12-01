@@ -171,7 +171,7 @@ async def parse_document_with_mineru(content: bytes, filename: str) -> str:
                             f"{base}/tasks/{task_id}/result", headers=headers
                         )
                         break
-                    except httpx.RemoteProtocolError:
+                    except httpx.TransportError:
                         if attempt >= _MINERU_POLL_MAX_RETRIES:
                             raise
                         logger.warning(

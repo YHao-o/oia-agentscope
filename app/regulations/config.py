@@ -19,7 +19,7 @@ REGULATIONS_RERANK_TOP_K_OVERRIDE = int(os.getenv("REGULATIONS_RERANK_TOP_K_OVER
 
 # ---- 领域门禁开关 ----
 # 首轮出域拒答总开关；false 时所有问题一律进入理解/检索。
-# 工具化部署（宿主已做意图/领域判断）建议设为 false。
+# 工具化部署（宿主已做意图/领域判断），默认关闭。
 REGULATIONS_DOMAIN_GATE_ENABLED = os.getenv(
     "REGULATIONS_DOMAIN_GATE_ENABLED", "false"
 ).strip().lower() in ("1", "true", "yes", "on")
