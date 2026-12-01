@@ -376,3 +376,54 @@ async def test_retrieve_multi_empty_queries_returns_empty(monkeypatch):
         await kb.close()
     assert out == []
     called.assert_not_called()
+
+
+# ---- 文档大纲（query_document_outline）----
+
+@pytest.mark.asyncio
+async def test_query_document_outline_returns_data():
+    """GET /outline 成功：返回 data 字典（大纲 JSON）。"""
+    kb = KBClient()
+
+    def handler(request):
+        assert request.method == "GET"
+        assert request.url.path == "/api/v1/internal/documents/doc_1/outline"
+        return httpx.Response(200, json={"code": 0, "data": {"doc_id": "doc_1", "chapter_count": 8}})
+
+    kb.client = httpx.AsyncClient(base_url=kb.base_url, transport=httpx.MockTransport(handler))
+    try:
+        data = await kb.query_document_outline("doc_1")
+    finally:
+        await kb.close()
+    assert data["chapter_count"] == 8
+
+
+@pytest.mark.asyncio
+async def test_query_document_outline_business_error_raises():
+    """code != 0 → KBClientError（code=document_outline_error，消息含 request_id）。"""
+    kb = KBClient()
+    kb.client = httpx.AsyncClient(base_url=kb.base_url, transport=httpx.MockTransport(
+        lambda req: httpx.Response(200, json={"code": 404, "message": "not found", "request_id": "r"})))
+    try:
+        with pytest.raises(KBClientError) as ei:
+            await kb.query_document_outline("doc_x")
+    finally:
+        await kb.close()
+    assert ei.value.code == "document_outline_error"
+
+
+@pytest.mark.asyncio
+async def test_query_document_outline_transport_error_raises():
+    """网络/传输异常 → KBClientError（code=document_outline_error）。"""
+    kb = KBClient()
+
+    def handler(request):
+        raise httpx.ConnectError("connection refused", request=request)
+
+    kb.client = httpx.AsyncClient(base_url=kb.base_url, transport=httpx.MockTransport(handler))
+    try:
+        with pytest.raises(KBClientError) as ei:
+            await kb.query_document_outline("doc_1")
+    finally:
+        await kb.close()
+    assert ei.value.code == "document_outline_error"

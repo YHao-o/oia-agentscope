@@ -24,9 +24,19 @@ def reload_config(monkeypatch):
     importlib.reload(reg_config)
 
 
-def test_domain_gate_defaults_true(reload_config):
+def test_domain_gate_defaults_false(reload_config):
     mod = reload_config(None)
-    assert mod.REGULATIONS_DOMAIN_GATE_ENABLED is True
+    assert mod.REGULATIONS_DOMAIN_GATE_ENABLED is False
+
+
+def test_understanding_defaults_false_and_new_flags(monkeypatch):
+    monkeypatch.delenv("REGULATIONS_QUERY_UNDERSTANDING_ENABLED", raising=False)
+    monkeypatch.delenv("STRUCTURED_INTENT_LLM_FALLBACK", raising=False)
+    monkeypatch.delenv("REGULATIONS_ENUM_LIST_LIMIT", raising=False)
+    mod = importlib.reload(reg_config)
+    assert mod.REGULATIONS_QUERY_UNDERSTANDING_ENABLED is False
+    assert mod.STRUCTURED_INTENT_LLM_FALLBACK is True
+    assert mod.REGULATIONS_ENUM_LIST_LIMIT == 20
 
 
 @pytest.mark.parametrize("raw", ["true", "TRUE", "1", "yes", "on"])

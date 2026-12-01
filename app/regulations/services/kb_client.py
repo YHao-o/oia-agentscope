@@ -275,5 +275,38 @@ class KBClient:
                 f"源文档获取失败: {e}", code="document_file_error",
             ) from e
 
+    async def query_document_outline(self, doc_id: str) -> dict:
+        """调用 GET /api/v1/internal/documents/{doc_id}/outline（文档大纲接口）。
+
+        返回响应 data（大纲 JSON）；业务失败（code≠0）与网络/传输异常均抛
+        KBClientError(code="document_outline_error")。大纲为查看场景，不做重试。
+        """
+        headers = {
+            "Authorization": f"Bearer {self.token}",
+            "Content-Type": "application/json",
+            "X-Request-ID": str(uuid.uuid4()),
+        }
+        if serial := get_serial():
+            headers["app_serial_number"] = serial
+        try:
+            resp = await self.client.get(
+                f"/api/v1/internal/documents/{doc_id}/outline",
+                headers=headers,
+            )
+            resp.raise_for_status()
+            body = resp.json()
+        except (httpx.RequestError, httpx.HTTPStatusError) as e:
+            raise KBClientError(
+                f"文档大纲查询失败: {e}", code="document_outline_error",
+            ) from e
+        if body.get("code", -1) != 0:
+            req_id = body.get("request_id", "")
+            raise KBClientError(
+                f"[{req_id}] {body.get('message', 'unknown error')}",
+                code="document_outline_error",
+                request_id=req_id,
+            )
+        return body.get("data") or {}
+
     async def close(self) -> None:
         await self.client.aclose()
