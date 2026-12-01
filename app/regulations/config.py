@@ -21,13 +21,13 @@ REGULATIONS_RERANK_TOP_K_OVERRIDE = int(os.getenv("REGULATIONS_RERANK_TOP_K_OVER
 # 首轮出域拒答总开关；false 时所有问题一律进入理解/检索。
 # 工具化部署（宿主已做意图/领域判断）建议设为 false。
 REGULATIONS_DOMAIN_GATE_ENABLED = os.getenv(
-    "REGULATIONS_DOMAIN_GATE_ENABLED", "true"
+    "REGULATIONS_DOMAIN_GATE_ENABLED", "false"
 ).strip().lower() in ("1", "true", "yes", "on")
 
 # ---- query 理解与改写开关 ----
 # query 理解总开关（false 时直接用原 query 检索）
 REGULATIONS_QUERY_UNDERSTANDING_ENABLED = os.getenv(
-    "REGULATIONS_QUERY_UNDERSTANDING_ENABLED", "true"
+    "REGULATIONS_QUERY_UNDERSTANDING_ENABLED", "false"
 ).strip().lower() in ("1", "true", "yes", "on")
 # HyDE 假设文档改写
 REGULATIONS_QUERY_REWRITE_HYDE_ENABLED = os.getenv(
@@ -49,6 +49,15 @@ REGULATIONS_QUERY_REWRITE_BUSINESS_CLASSIFY_ENABLED = os.getenv(
 REGULATIONS_QUERY_REWRITE_BUSINESS_INTENTS_ENABLED = os.getenv(
     "REGULATIONS_QUERY_REWRITE_BUSINESS_INTENTS_ENABLED", "false"
 ).strip().lower() in ("1", "true", "yes", "on")
+
+# ---- 结构化意图（列表类问题）----
+# 规则判定不命中时是否回退到 LLM 判定结构化意图（默认开启）
+STRUCTURED_INTENT_LLM_FALLBACK = os.getenv(
+    "STRUCTURED_INTENT_LLM_FALLBACK", "true").strip().lower() in ("1", "true", "yes", "on")
+# 枚举类回答返回的条目上限
+REGULATIONS_ENUM_LIST_LIMIT = int(os.getenv("REGULATIONS_ENUM_LIST_LIMIT", "20"))
+# 枚举类回答附带的摘要示例条数
+REGULATIONS_ENUM_SUMMARY_EXAMPLES = int(os.getenv("REGULATIONS_ENUM_SUMMARY_EXAMPLES", "3"))
 
 # ---- Langfuse 可观测性（host 复用主项目 LANGFUSE_HOST）----
 REGULATIONS_LANGFUSE_PUBLIC_KEY = os.getenv("REGULATIONS_LANGFUSE_PUBLIC_KEY", "")

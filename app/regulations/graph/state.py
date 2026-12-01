@@ -24,6 +24,8 @@ class QAState(TypedDict, total=False):
     retrieval_queries: list[str]     # 所有待检索 query（主改写 + multi-query + hyde + stepback + comparison 子问题）
     clarification: dict | None       # {"required": bool, "questions": [str], "missing_slots": [...]}
     refuse: bool                     # 领域门禁：出域直接拒答（不进检索）
+    structured_intent: str           # 结构化意图：structure / enumerate；非空则走 structured_answer，跳过检索
+    structured_result: dict          # 结构化查询返回的数据（观测/日志）
     qtype: str                       # 分类结果（观测/日志）
     entities: dict                   # 提取实体（观测/日志）
     need_full_doc: bool              # 全文意图标志

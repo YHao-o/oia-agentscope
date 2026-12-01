@@ -34,6 +34,25 @@ from app.regulations.services.langfuse_meta import build_cited_docs, compute_res
 logger = logging.getLogger(__name__)
 
 
+def resolve_result_type(final_state: dict) -> str:
+    """统一出口归类 resultType（blocking / streaming 共用）。
+
+    结构化直答（命中 structure / enumerate 等 structured_intent）不经过检索，
+    retrieved_docs 恒为空，若按 compute_result_type 会被误判为 empty → 触发
+    空答打分与知识缺口工单。这里把 structured_intent 命中的结果直接归为
+    normal（empty/normal/refused 三分类）；领域拒答归为 refused；其余仍走
+    既有 empty/normal 判定。
+    """
+    if final_state.get("structured_intent"):
+        return "normal"
+    if final_state.get("refuse"):
+        return "refused"
+    return compute_result_type(
+        final_state.get("answer", ""),
+        len(final_state.get("retrieved_docs") or []),
+    )
+
+
 class PolicyQAService:
     """制度问答服务（/api/v1/policy/qa）：无状态 blocking / streaming。
 
@@ -124,10 +143,7 @@ class PolicyQAService:
                 )
                 answer = final_state.get("answer", "")
                 resources = final_state.get("retrieved_docs", [])
-                result_type = (
-                    "refused" if final_state.get("refuse")
-                    else compute_result_type(answer, len(resources))
-                )
+                result_type = resolve_result_type(final_state)
                 if trace:
                     trace.update(
                         output={
@@ -297,6 +313,7 @@ class PolicyQAService:
             final_status = "completed"
             stop_reason = "end_turn"
             final_refuse = False
+            structured_intent = None
 
             local_tasks: list[asyncio.Task] = []
             # 心跳保活：与 graph 事件竞争，避免长空闲被网关掐断（通用问答无 stop 端点）
@@ -362,6 +379,7 @@ class PolicyQAService:
                     collected_answer = final_state.values.get("answer", "")
                     collected_resources = final_state.values.get("retrieved_docs", [])
                     final_refuse = bool(final_state.values.get("refuse"))
+                    structured_intent = final_state.values.get("structured_intent")
 
                 # ── 补发未流式输出的最终答案 ──
                 # 空检索时 generate 短路（不调 LLM），answer 只写进 graph state，
@@ -432,10 +450,12 @@ class PolicyQAService:
                     pass
 
                 # ── 写 Langfuse 输出（trace 由外层 async with 自动 end）──
-                result_type = (
-                    "refused" if final_refuse
-                    else compute_result_type(collected_answer, len(collected_resources))
-                )
+                result_type = resolve_result_type({
+                    "structured_intent": structured_intent,
+                    "refuse": final_refuse,
+                    "answer": collected_answer,
+                    "retrieved_docs": collected_resources,
+                })
                 if trace:
                     trace.update(
                         output={
