@@ -161,10 +161,11 @@ async def test_tool_with_permission_calls_local_service(monkeypatch):
         service=service,
     )
 
-    # 服务收到正确参数：kb_ids 映射为 "123"，user_id/user_department 透传
+    # 服务收到正确参数：kb_ids 映射为 "123"，user_id/user_department 透传；
+    # 工具只执行检索，显式关闭 query 理解（含澄清/改写）
     service.run_general_qa.assert_awaited_once_with(
         question="差旅报销标准是什么？", kb_ids=["123"],
-        user_id="u1", user_department="",
+        user_id="u1", user_department="", enable_query_understanding=False,
     )
 
     # 返回文本：【制度问答回答】标记包裹正文 + 引用来源 + 直接输出指令
@@ -300,7 +301,7 @@ async def test_tool_kb_selection_filters_kb_ids(monkeypatch):
     )
     service.run_general_qa.assert_awaited_once_with(
         question="差旅报销标准是什么？", kb_ids=["456"],
-        user_id="u1", user_department="",
+        user_id="u1", user_department="", enable_query_understanding=False,
     )
     assert _text(chunk).startswith("【制度问答回答】")
 
