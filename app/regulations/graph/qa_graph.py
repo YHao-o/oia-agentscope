@@ -18,6 +18,7 @@ from app.regulations.config import (
     REGULATIONS_QUERY_REWRITE_LLM_CLASSIFY_ENABLED,
     REGULATIONS_QUERY_REWRITE_BUSINESS_CLASSIFY_ENABLED,
     REGULATIONS_QUERY_REWRITE_BUSINESS_INTENTS_ENABLED,
+    STRUCTURED_INTENT_LLM_FALLBACK,
 )
 from app.regulations.graph.state import QAState
 from app.regulations.graph.prompts import (
@@ -34,6 +35,14 @@ from app.regulations.services.query_understanding.query_understand import (
     QUERY_REWRITE_SYSTEM_PROMPT,
 )
 from app.regulations.services.query_understanding.memory import SessionMemory
+from app.regulations.services.structured_query import (
+    detect_structured_intent,
+    is_ambiguous_structured,
+    confirm_structured_with_llm,
+    has_concrete_document_name,
+    handle_structure,
+    handle_enumerate,
+)
 from app.regulations.providers.llm import get_rewrite_llm
 
 logger = logging.getLogger(__name__)
@@ -104,6 +113,26 @@ _PROGRESS_LABELS = {
 }
 
 
+async def _confirm_intent(question: str, config: RunnableConfig) -> str | None:
+    """对「疑似」结构化问题用 LLM 复核意图；任何异常降级为 None（走普通 RAG）。"""
+    async def llm_call_fn(prompt: str) -> str:
+        llm = None
+        try:
+            llm = config["configurable"].get("llm")
+        except Exception:  # noqa: BLE001 — 无 configurable 时回退
+            llm = None
+        if llm is None:
+            llm = get_rewrite_llm(_require_model_cfg())
+        resp = await llm.ainvoke(prompt)
+        return (resp.content or "").strip() if hasattr(resp, "content") else str(resp).strip()
+
+    try:
+        return await confirm_structured_with_llm(question, llm_call_fn)
+    except Exception:  # noqa: BLE001 — 任何异常都降级为 None
+        logger.warning("structured intent 复核失败，降级为普通 RAG", exc_info=True)
+        return None
+
+
 async def understand_node(state: QAState, config: RunnableConfig) -> dict[str, Any]:
     """Query 理解：分类 + 实体 + 业务意图 + 改写 + HyDE/Step-back，产出多路检索 query 或澄清。"""
     # ── 领域门禁：出域问题（百科等）直接拒答，不进理解/检索 ──
@@ -126,6 +155,20 @@ async def understand_node(state: QAState, config: RunnableConfig) -> dict[str, A
                 "entities": entities,
                 "need_full_doc": False,
             }
+
+    # ── 结构化意图判定：命中则直接分流到 structured_answer，跳过理解/检索 ──
+    # 放在领域门禁之后、理解开关之前：门禁开启时出域问题先拒答；即便关闭了
+    # query 理解，结构化问题仍应被正确路由。
+    intent = detect_structured_intent(state["query"])
+    if intent is None and STRUCTURED_INTENT_LLM_FALLBACK and is_ambiguous_structured(state["query"]):
+        intent = await _confirm_intent(state["query"], config)
+    # 多轮追问只有指代（「它有几章」）而无具体文档名时，交回改写/检索：
+    # 结构化处理器拿不到文档上下文，只会回「请补充文档名」。
+    if (intent == "structure" and state.get("history")
+            and not has_concrete_document_name(state["query"])):
+        intent = None
+    if intent:
+        return {"structured_intent": intent}
 
     # per-request 开关：False → 跳过理解，直接用原 query 检索。
     # 缺省视为 True（不短路），兼容直接构造 state 的调用方/测试。
@@ -304,7 +347,21 @@ async def refuse_node(state: QAState, config: RunnableConfig) -> dict[str, Any]:
     return {"answer": answer, "refuse": True, "retrieved_docs": []}
 
 
+async def structured_answer_node(state: QAState, config: RunnableConfig) -> dict[str, Any]:
+    """结构化分流：结构/枚举意图直接调处理器产出 answer，不入检索与生成。"""
+    kb_client = config["configurable"]["kb_client"]
+    kb_ids = state.get("kb_ids") or []
+    intent = state.get("structured_intent")
+    if intent == "structure":
+        res = await handle_structure(state["query"], kb_ids, kb_client)
+    else:
+        res = await handle_enumerate(state["query"], kb_ids, kb_client)
+    return {"answer": res.answer, "structured_result": res.data, "retrieved_docs": []}
+
+
 def route_after_understand(state: QAState) -> str:
+    if state.get("structured_intent"):
+        return "structured"
     if state.get("refuse"):
         return "refuse"
     clarification = state.get("clarification") or {}
@@ -324,16 +381,19 @@ def build_qa_graph() -> StateGraph:
     workflow.add_node("rewrite", understand_node)      # noqa: F821
     workflow.add_node("clarify", clarify_node)
     workflow.add_node("refuse", refuse_node)
+    workflow.add_node("structured_answer", structured_answer_node)
     workflow.add_node("retrieve", retrieve_node)
     workflow.add_node("generate", generate_node)
 
     workflow.set_entry_point("rewrite")
     workflow.add_conditional_edges(
         "rewrite", route_after_understand,
-        {"clarify": "clarify", "retrieve": "retrieve", "refuse": "refuse"},
+        {"clarify": "clarify", "retrieve": "retrieve", "refuse": "refuse",
+         "structured": "structured_answer"},
     )
     workflow.add_edge("clarify", END)
     workflow.add_edge("refuse", END)
+    workflow.add_edge("structured_answer", END)
     workflow.add_edge("retrieve", "generate")
     workflow.add_edge("generate", END)
 

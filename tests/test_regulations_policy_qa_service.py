@@ -428,3 +428,26 @@ async def test_streaming_error_emits_error_event(monkeypatch):
     err = next(d for t, d in events if t == "error")
     assert err["code"] == "retrieval_error"  # 消息含「知识库/检索」关键词
     assert err["message"]
+
+
+# ════════════════════════════════════════════════════════════
+# resolve_result_type 单元测试
+# ════════════════════════════════════════════════════════════
+
+def test_resolve_result_type_structured_not_empty():
+    """结构化直答（retrieved_docs 为空但 structured_intent 命中）→ normal，不计空答。"""
+    from app.regulations.services.policy_qa_service import resolve_result_type
+    st = {"answer": "《X》共 8 章", "retrieved_docs": [], "structured_intent": "structure"}
+    assert resolve_result_type(st) == "normal"
+
+
+def test_resolve_result_type_refused():
+    """领域拒答（refuse=True）→ refused。"""
+    from app.regulations.services.policy_qa_service import resolve_result_type
+    assert resolve_result_type({"refuse": True}) == "refused"
+
+
+def test_resolve_result_type_empty_when_no_retrieval():
+    """普通路径：无答案且无检索 → empty，确认既有判定不变。"""
+    from app.regulations.services.policy_qa_service import resolve_result_type
+    assert resolve_result_type({"answer": "", "retrieved_docs": []}) == "empty"
