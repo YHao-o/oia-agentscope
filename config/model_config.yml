@@ -4,22 +4,22 @@
 models:
   # 业务对话默认模型（各业务智能体使用）
   default:
-    provider: "openai"
-    model_name: "${LLM_MODEL_NAME}"
-    base_url: "${LLM_BASE_URL}"
-    api_key: "${LLM_API_KEY}"
+    provider: 'openai'
+    model_name: '${LLM_MODEL_NAME}'
+    base_url: '${LLM_BASE_URL}'
+    api_key: '${LLM_API_KEY}'
     parameters:
       temperature: 0.3
       max_tokens: 16384
-      context_size: "${LLM_CONTEXT_SIZE}"
+      context_size: '${LLM_CONTEXT_SIZE}'
 
   # 意图识别专用模型
   # 低温度保证 JSON 输出稳定；可单独配置更便宜/更快的模型
   intent_recognizer:
-    provider: "openai"
-    model_name: "${LLM_MODEL_NAME_INTENT}"
-    base_url: "${LLM_BASE_URL_INTENT}"
-    api_key: "${LLM_API_KEY_INTENT}"
+    provider: 'openai'
+    model_name: '${LLM_MODEL_NAME_INTENT}'
+    base_url: '${LLM_BASE_URL}'
+    api_key: '${LLM_API_KEY_INTENT}'
     timeout_seconds: 20
     max_retries: 1
     parameters:
@@ -31,29 +31,29 @@ models:
   # 检查（403）是否放行，不消费输出；可配更便宜/更快的模型。
   # 本段缺失时回退 default 配置（仍创建独立客户端，不与其他环节共用）
   input_guard:
-    provider: "openai"
-    model_name: "${LLM_MODEL_NAME_GUARD}"
-    base_url: "${LLM_BASE_URL_GUARD}"
-    api_key: "${LLM_API_KEY_GUARD}"
+    provider: 'openai'
+    model_name: '${LLM_MODEL_NAME_GUARD}'
+    base_url: '${LLM_BASE_URL}'
+    api_key: '${LLM_API_KEY_GUARD}'
     parameters:
       temperature: 0.3
       max_tokens: 1
 
   # 音频转写专用模型（OpenAI 兼容 /v1/audio/transcriptions 接口）
   audio_transcriber:
-    provider: "openai"
-    model_name: "${LLM_MODEL_NAME_AUDIO}"
-    base_url: "${LLM_BASE_URL_AUDIO}"
-    api_key: "${LLM_API_KEY_AUDIO}"
+    provider: 'openai'
+    model_name: '${LLM_MODEL_NAME_AUDIO}'
+    base_url: '${LLM_BASE_URL}'
+    api_key: '${LLM_API_KEY_AUDIO}'
     parameters:
-      prompt: "解析音频"
-      language: "zh"
+      prompt: '解析音频'
+      language: 'zh'
       timeout: 60
 
   # 制度问答专用模型（检索问答的生成/改写/缺口概括）
   # model_name/base_url/api_key 任一为空或整节缺失时，回退使用 default 模型
   regulations_qa:
-    provider: "openai"
+    provider: 'openai'
     model_name:
     base_url:
     api_key:
@@ -63,14 +63,14 @@ models:
 
 # 兼容旧版：单智能体时代的 Agent 配置（保留作为 general_agent 的默认值来源）
 agent:
-  name: "AI问答助手"
+  name: 'AI问答助手'
   system_prompt: |
     你是一个智能助手，能够理解用户意图并调用相应的工具来完成任务。
-    
+
     请根据用户的问题，判断是否需要调用工具：
     - 如果问题需要最新信息或实时数据，请调用搜索工具
     - 如果问题是常识性问题或不需要外部信息，可以直接回答
-    
+
     请用自然、友好的语言回答用户的问题。
 
 # ==================== Prompt 模板 ====================

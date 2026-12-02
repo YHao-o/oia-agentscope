@@ -323,7 +323,12 @@ async def _parse_and_store(dao, file_id: int, content: bytes, filename: str, par
 
         await dao.mark_parsing(file_id)
 
-        if parse_type == "mineru":
+        if not content:
+            # 0 字节空文件：不调用 MinerU/ASR，直接按空文件入库，
+            # 让问答时模型如实告知用户文件为空
+            parsed = "该文件为空（0 字节），无任何内容可解析。"
+            logger.info("[upload-parse] 空文件跳过解析 file_id=%s filename=%s", file_id, filename)
+        elif parse_type == "mineru":
             parsed = await parse_document_with_mineru(content, filename)
         elif parse_type == "asr":
             parsed = await transcribe_audio(content, filename, file_id)
