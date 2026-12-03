@@ -23,7 +23,7 @@ def create_access_token(payload: dict, expire_hours: int = JWT_EXPIRE_HOURS) -> 
     """生成 JWT, 默认按 .env 中 JWT_EXPIRE_HOURS 过期。"""
     now = datetime.now(timezone.utc)
     body = payload.copy()
-    body["iat"] = int(now.timestamp())
+    # body["iat"] = int(now.timestamp())
     body["exp"] = int((now + timedelta(hours=expire_hours)).timestamp())
     return jwt.encode(body, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
@@ -44,7 +44,7 @@ def create_refresh_token(payload: dict, expire_hours: int = JWT_REFRESH_EXPIRE_H
     """生成 refresh JWT, 默认按 JWT_REFRESH_EXPIRE_HOURS 过期（小时）。"""
     now = datetime.now(timezone.utc)
     body = payload.copy()
-    body["iat"] = int(now.timestamp())
+    # body["iat"] = int(now.timestamp())
     body["exp"] = int((now + timedelta(hours=expire_hours)).timestamp())
     body["type"] = "refresh"
     return jwt.encode(body, JWT_SECRET, algorithm=JWT_ALGORITHM)
