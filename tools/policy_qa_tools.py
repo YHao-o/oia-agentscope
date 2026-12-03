@@ -244,11 +244,10 @@ def create_policy_qa_tool(
             return _build_result("制度问答服务暂不可用，请稍后重试。")
 
         try:
-            # 制度问答只作为检索工具：是否检索已由 Agent 判定，这里只执行查询。
-            # 显式关闭 query 理解，避免部署侧误开开关后触发澄清/改写。
+            # 是否检索已由 Agent 判定，这里只执行查询；query 理解使用服务默认值（True）。
             result = await svc.run_general_qa(
                 question=question, kb_ids=kb_ids, user_id=user_id,
-                user_department="", enable_query_understanding=False,
+                user_department="",
             )
             answer = result.answer
             citations = [c.model_dump() for c in result.citations]

@@ -180,14 +180,9 @@ api:
     rerankTopKOverride: 10
     # 首轮出域拒答总开关；本应用为工具化部署，默认关闭（宿主已判意图/领域）
     domainGateEnabled: false
-    # Query 理解与改写开关
+    # Query 理解总开关
     query:
-      understandingEnabled: false
-      rewriteHydeEnabled: true
-      rewriteStepbackEnabled: true
-      rewriteLlmClassifyEnabled: true
-      rewriteBusinessClassifyEnabled: true
-      rewriteBusinessIntentsEnabled: false
+      understandingEnabled: true
     # 制度问答 Langfuse（独立公钥私钥/项目；密钥留空则禁用埋点）
     langfuse:
       publicKey: ""

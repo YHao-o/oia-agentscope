@@ -237,6 +237,62 @@ async def test_handle_enumerate_short_category_name_no_false_drill():
     assert "「安全」" not in res.answer
 
 
+# ---- 书名号展示：文件名已自带《》时不得重复包裹 ----
+
+def test_quote_doc_name_avoids_double_brackets():
+    # 已自带《》的文件名原样返回
+    assert sq._quote_doc_name(
+        "《中国人民银行执法检查程序规定》（中国人民银行令〔2022〕第2号）.docx"
+    ) == "《中国人民银行执法检查程序规定》（中国人民银行令〔2022〕第2号）.docx"
+    assert sq._quote_doc_name(
+        "（银办发〔2013〕151号）《中国人民银行金融城域网入网管理办法》.pdf"
+    ) == "（银办发〔2013〕151号）《中国人民银行金融城域网入网管理办法》.pdf"
+    # 普通文件名补书名号；空名不包裹
+    assert sq._quote_doc_name("甲办法.pdf") == "《甲办法.pdf》"
+    assert sq._quote_doc_name("") == ""
+
+
+_DOCS_WITH_BOOKMARKS = {"total": 1, "items": [{"kb_id": "kb1", "kb_name": "默认知识库",
+    "categories": [{"category_id": "c1", "category_name": "未分类", "doc_count": 1,
+        "items": [{"doc_id": "d1",
+                   "filename": "《中国人民银行执法检查程序规定》（令〔2022〕第2号）.docx"}]}]}]}
+
+
+@pytest.mark.asyncio
+async def test_handle_enumerate_examples_no_double_brackets():
+    # 真实库文件名常自带《》，分类汇总示例不得出现《《…》》
+    res = await sq.handle_enumerate(
+        "这个知识库都有哪些制度", ["kb1"],
+        FakeKB(docs=_DOCS_WITH_BOOKMARKS),
+    )
+    assert "《《" not in res.answer and "》》" not in res.answer
+
+
+@pytest.mark.asyncio
+async def test_handle_structure_unique_answer_no_double_brackets():
+    kb = FakeKB(docs=_DOCS_WITH_BOOKMARKS,
+                outline={"d1": {"structured": True, "chapter_count": 7,
+                                "chapters": [], "section_count": 3,
+                                "article_count": 61, "attachment_count": 0}})
+    res = await sq.handle_structure(
+        "《中国人民银行执法检查程序规定》一共有几章", ["kb1"], kb,
+    )
+    assert res.status == "ok"
+    assert "《《" not in res.answer and "》》" not in res.answer
+    assert "共 7 章" in res.answer
+
+
+@pytest.mark.asyncio
+async def test_handle_structure_ambiguous_candidates_no_double_brackets():
+    docs = {"total": 2, "items": [{"kb_id": "kb1", "kb_name": "默认知识库", "categories": [{
+        "category_id": "c1", "category_name": "x", "doc_count": 2,
+        "items": [{"doc_id": "d1", "filename": "《管理办法A》.pdf"},
+                  {"doc_id": "d2", "filename": "《管理办法B》.pdf"}]}]}]}
+    res = await sq.handle_structure("管理办法有几章", ["kb1"], FakeKB(docs=docs))
+    assert res.status == "ambiguous"
+    assert "《《" not in res.answer and "》》" not in res.answer
+
+
 @pytest.mark.asyncio
 async def test_handle_enumerate_prefers_longest_category_match():
     docs = {"total": 3, "items": [{"kb_id": "kb1", "kb_name": "信科知识库", "categories": [
@@ -325,6 +381,46 @@ def test_extract_document_name_strips_youji_tail():
     assert sq.extract_document_name("IT制度管理办法有几节") == "IT制度管理办法"
 
 
+@pytest.mark.asyncio
+async def test_enumerate_summary_examples_follow_largest_category():
+    base = {"total": 180, "items": [{"kb_id": "kb1", "kb_name": "金科知识库", "categories": [
+        {"category_id": "c1", "category_name": "人力资源", "doc_count": 19, "items": [
+            {"doc_id": "d1", "filename": "员工行为规范.pdf"}]},
+        {"category_id": "c5", "category_name": "开发指南", "doc_count": 118, "items": []},
+    ]}]}
+
+    class KB:
+        async def query_documents(self, kb_ids, page=1, page_size=20, search="", category_id=None):
+            if category_id == "c5":
+                return {"total": 118, "items": [{"kb_id": "kb1", "kb_name": "金科知识库", "categories": [{
+                    "category_id": "c5", "category_name": "开发指南", "doc_count": 118,
+                    "items": [{"doc_id": "g1", "filename": "开发指南A.pdf"}]}]}]}
+            return base
+
+    res = await sq.handle_enumerate("金科有哪些文档？", ["kb1"], KB())
+    assert "开发指南最多" in res.answer
+    assert "开发指南A.pdf" in res.answer
+    assert "员工行为规范.pdf" not in res.answer
+
+
+@pytest.mark.asyncio
+async def test_enumerate_summary_labels_fallback_examples():
+    base = {"total": 19, "items": [{"kb_id": "kb1", "kb_name": "金科知识库", "categories": [
+        {"category_id": "c1", "category_name": "人力资源", "doc_count": 19, "items": [
+            {"doc_id": "d1", "filename": "员工行为规范.pdf"}]},
+        {"category_id": "c5", "category_name": "开发指南", "doc_count": 118, "items": []},
+    ]}]}
+
+    class KB:
+        async def query_documents(self, kb_ids, page=1, page_size=20, search="", category_id=None):
+            return {"total": 0, "items": []} if category_id else base
+
+    res = await sq.handle_enumerate("金科有哪些文档？", ["kb1"], KB())
+    assert "示例（人力资源）" in res.answer
+    assert "员工行为规范.pdf" in res.answer
+    assert "开发指南最多，如" not in res.answer
+
+
 def test_has_concrete_document_name_rejects_deictic():
     assert sq.has_concrete_document_name("IT制度管理办法有几章") is True
     assert sq.has_concrete_document_name("它有几章") is False
@@ -342,3 +438,220 @@ async def test_confirm_llm_rejects_negated_and_ambiguous_answer():
     assert await sq.confirm_structured_with_llm("q", not_enum) is None
     assert await sq.confirm_structured_with_llm("q", not_struct) is None
     assert await sq.confirm_structured_with_llm("q", prefixed) == "enumerate"
+
+
+# ---- Task 3: status 字段 ----
+
+@pytest.mark.asyncio
+async def test_handle_structure_status_not_found():
+    kb = FakeKB(docs={"total": 0, "items": []})
+    res = await sq.handle_structure("不存在的办法有几章", ["kb1"], kb)
+    assert res.status == "not_found"
+
+
+@pytest.mark.asyncio
+async def test_handle_structure_status_ambiguous():
+    docs = {"total": 2, "items": [{"kb_id": "kb1", "kb_name": "信科知识库", "categories": [{
+        "category_id": "c1", "category_name": "x", "doc_count": 2,
+        "items": [{"doc_id": "d1", "filename": "管理办法A.pdf"},
+                  {"doc_id": "d2", "filename": "管理办法B.pdf"}]}]}]}
+    res = await sq.handle_structure("管理办法有几章", ["kb1"], FakeKB(docs=docs))
+    assert res.status == "ambiguous"
+
+
+@pytest.mark.asyncio
+async def test_handle_structure_status_no_outline():
+    kb = FakeKB(docs=_docs_one_doc(), outline={"d1": {"structured": False}})
+    res = await sq.handle_structure("IT制度管理办法有几章", ["kb1"], kb)
+    assert res.status == "no_outline"
+
+
+@pytest.mark.asyncio
+async def test_handle_enumerate_status_not_found():
+    res = await sq.handle_enumerate("信科有哪些制度", ["kb1"], FakeKB(docs={"total": 0, "items": []}))
+    assert res.status == "not_found"
+
+
+# ---- Task 4: 去噪 / 多路召回 / 包含优先匹配 ----
+
+def test_denoise_title_strips_wrapper():
+    raw = "中央国债登记结算有限责任公司关于印发IT制度管理实施办法的通知（中债字〔2024〕113号）.pdf"
+    out = sq.denoise_title(raw)
+    assert "IT制度管理实施办法" in out
+    assert "关于印发" not in out and "的通知" not in out and "113号" not in out
+
+
+def test_match_candidates_prefers_containment_over_shared_prefix():
+    name = "中央国债登记结算有限责任公司IT制度管理实施办法"
+    cands = [
+        {"doc_id": "target", "filename": "中央国债登记结算有限责任公司关于印发IT制度管理实施办法的通知（中债字〔2024〕113号）.pdf"},
+        {"doc_id": "a", "filename": "中央国债登记结算有限责任公司IT综合整治工作规则.pdf"},
+        {"doc_id": "b", "filename": "中央国债登记结算有限责任公司IT供应商安全管理规程（试行）.pdf"},
+        {"doc_id": "c", "filename": "中央国债登记结算有限责任公司IT固定资产管理规程.pdf"},
+    ]
+    best, _ = sq.match_candidates(name, cands)
+    assert best["doc_id"] == "target"
+
+
+@pytest.mark.asyncio
+async def test_structure_uses_suffix_search_variant():
+    class SearchKB(FakeKB):
+        def __init__(self, target):
+            super().__init__(docs={"total": 0, "items": []},
+                             outline={"d1": {"structured": True, "chapter_count": 8,
+                                             "chapters": [{"title": "第一章 总则"}]}})
+            self.target = target
+            self.searches = []
+        async def query_documents(self, kb_ids, page=1, page_size=20, search="", category_id=None):
+            self.searches.append(search)
+            if search == "IT制度管理实施办法":
+                return {"total": 1, "items": [{"kb_id": "kb1", "kb_name": "信科知识库", "categories": [{
+                    "category_id": "c1", "category_name": "未分类", "doc_count": 1,
+                    "items": [self.target]}]}]}
+            return {"total": 0, "items": []}
+    target = {"doc_id": "d1", "filename": "中央国债登记结算有限责任公司关于印发IT制度管理实施办法的通知（中债字〔2024〕113号）.pdf"}
+    kb = SearchKB(target)
+    res = await sq.handle_structure("中央国债登记结算有限责任公司IT制度管理实施办法一共有几章", ["kb1"], kb)
+    assert "共 8 章" in res.answer
+    assert "IT制度管理实施办法" in kb.searches
+
+
+@pytest.mark.asyncio
+async def test_structure_weak_search_results_trigger_full_scan():
+    # search 返回非空的无关文档，仍必须拉全量后命中目标
+    target = {"doc_id": "d1", "filename": "中央国债登记结算有限责任公司关于印发IT制度管理实施办法的通知（中债字〔2024〕113号）.pdf"}
+    unrelated = {"doc_id": "d9", "filename": "中央国债登记结算有限责任公司IT综合整治工作规则.pdf"}
+
+    class WeakKB:
+        def __init__(self):
+            self.calls = []
+        async def query_documents(self, kb_ids, page=1, page_size=20, search="", category_id=None):
+            self.calls.append((page, page_size, search))
+            items = [unrelated] if search else [target]
+            return {"total": 1, "items": [{"kb_id": "kb1", "kb_name": "信科知识库", "categories": [{
+                "category_id": "c1", "category_name": "未分类", "doc_count": 1,
+                "items": items}]}]}
+        async def query_document_outline(self, doc_id):
+            return {"structured": True, "chapter_count": 8,
+                    "chapters": [{"title": "第一章 总则"}]}
+
+    kb = WeakKB()
+    res = await sq.handle_structure(
+        "中央国债登记结算有限责任公司IT制度管理实施办法一共有几章", ["kb1"], kb)
+    assert "共 8 章" in res.answer
+    assert any(c[2] == "" for c in kb.calls)  # 触发全量分页（search 为空）
+
+
+# ---- Task 5: LLM 文档选择兜底 ----
+
+@pytest.mark.asyncio
+async def test_llm_select_returns_valid_doc_id():
+    async def llm(prompt):
+        return '{"doc_id":"d1"}'
+    cands = [{"doc_id": "d1", "filename": "a.pdf"},
+             {"doc_id": "d2", "filename": "b.pdf"}]
+    assert await sq.select_document_with_llm("q", cands, llm) == "d1"
+
+
+@pytest.mark.asyncio
+async def test_llm_select_invalid_or_exception_returns_none():
+    async def bad(prompt):
+        return '{"doc_id":"missing"}'
+    async def boom(prompt):
+        raise RuntimeError("x")
+    cands = [{"doc_id": "d1", "filename": "a.pdf"}]
+    assert await sq.select_document_with_llm("q", cands, bad) is None
+    assert await sq.select_document_with_llm("q", cands, boom) is None
+
+
+@pytest.mark.asyncio
+async def test_unique_deterministic_match_does_not_call_llm():
+    called = False
+    async def llm(prompt):
+        nonlocal called
+        called = True
+        return '{"doc_id":"d1"}'
+
+    kb = FakeKB(docs=_docs_one_doc(),
+                outline={"d1": {"structured": True, "chapter_count": 8, "chapters": []}})
+    res = await sq.handle_structure(
+        "IT制度管理办法有几章", ["kb1"], kb, llm_call_fn=llm)
+    assert "共 8 章" in res.answer
+    assert called is False
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_candidates_use_llm_selection():
+    docs = {"total": 2, "items": [{"kb_id": "kb1", "kb_name": "信科知识库", "categories": [{
+        "category_id": "c1", "category_name": "x", "doc_count": 2,
+        "items": [{"doc_id": "d1", "filename": "管理办法A.pdf"},
+                  {"doc_id": "d2", "filename": "管理办法B.pdf"}]}]}]}
+    seen = []
+
+    async def llm(prompt):
+        seen.append(prompt)
+        return '{"doc_id":"d2"}'
+
+    kb = FakeKB(docs=docs,
+                outline={"d2": {"structured": True, "chapter_count": 5, "chapters": []}})
+    res = await sq.handle_structure("管理制度有几章", ["kb1"], kb, llm_call_fn=llm)
+    assert seen  # LLM 被调用
+    assert "共 5 章" in res.answer
+    assert ("outline", "d2") in kb.calls
+
+
+# ---- 全量扫描不得用歧义覆盖搜索阶段的唯一命中 ----
+
+@pytest.mark.asyncio
+async def test_full_scan_ambiguity_keeps_search_unique_best():
+    """搜索阶段已唯一命中（非包含命中），全量扫描新增竞争文档时不得回退成候选。"""
+    outline_calls = []
+
+    class KB:
+        async def query_documents(self, kb_ids, page=1, page_size=20, search="", category_id=None):
+            if search:
+                items = [{"doc_id": "d1", "filename": "数据安全专项管理办法.pdf"}]
+            else:
+                # 全量扫描：新增一篇同分竞争文档，确定性匹配变歧义
+                items = [
+                    {"doc_id": "d1", "filename": "数据安全专项管理办法.pdf"},
+                    {"doc_id": "d2", "filename": "数据安全应急管理办法.pdf"},
+                ]
+            return {"total": len(items), "items": [{
+                "kb_id": "kb1", "kb_name": "信科知识库", "categories": [{
+                    "category_id": "c1", "category_name": "x",
+                    "doc_count": len(items), "items": items}]}]}
+
+        async def query_document_outline(self, doc_id):
+            outline_calls.append(doc_id)
+            return {"structured": True, "chapter_count": 3, "chapters": []}
+
+    res = await sq.handle_structure("数据安全管理办法有多少章", ["kb1"], KB())
+    assert res.status == "ok"
+    assert "共 3 章" in res.answer
+    assert outline_calls == ["d1"]  # 保留搜索阶段唯一命中，不被全量歧义覆盖
+
+
+# ---- 补充示例取数失败不降级整条汇总 ----
+
+@pytest.mark.asyncio
+async def test_summary_example_fetch_error_falls_back_to_labeled_examples():
+    from app.regulations.services.kb_client import KBClientError
+
+    base = {"total": 137, "items": [{"kb_id": "kb1", "kb_name": "金科知识库", "categories": [
+        {"category_id": "c1", "category_name": "人力资源", "doc_count": 19, "items": [
+            {"doc_id": "d1", "filename": "员工行为规范.pdf"}]},
+        {"category_id": "c5", "category_name": "开发指南", "doc_count": 118, "items": []},
+    ]}]}
+
+    class KB:
+        async def query_documents(self, kb_ids, page=1, page_size=20, search="", category_id=None):
+            if category_id:
+                raise KBClientError("drill down failed")
+            return base
+
+    res = await sq.handle_enumerate("金科有哪些文档？", ["kb1"], KB())
+    assert res.status == "ok"
+    assert "示例（人力资源）" in res.answer
+    assert "员工行为规范.pdf" in res.answer
+    assert "开发指南最多，如" not in res.answer
