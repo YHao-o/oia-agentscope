@@ -26,6 +26,22 @@ _FULL_QA = {
 _DEFAULT_ONLY = {"models": {"default": _FULL_QA["models"]["default"]}}
 
 
+def test_understanding_default_and_structured_constants(monkeypatch):
+    """query 理解默认开启；结构化路由参数是代码常量，不读取环境变量。"""
+    import importlib
+    import app.regulations.config as c
+    monkeypatch.delenv("REGULATIONS_QUERY_UNDERSTANDING_ENABLED", raising=False)
+    c = importlib.reload(c)
+    assert c.REGULATIONS_QUERY_UNDERSTANDING_ENABLED is True
+    assert c.STRUCTURED_INTENT_ROUTER_ENABLED is True
+    assert c.STRUCTURED_DOC_LLM_SELECT_ENABLED is True
+    assert c.STRUCTURED_DOC_LLM_TOP_K == 30
+    assert c.STRUCTURED_ROUTER_TIMEOUT_SECONDS == 5
+    assert c.STRUCTURED_ROUTER_MIN_CONFIDENCE == 0.6
+    assert c.STRUCTURED_DOC_LLM_TIMEOUT_SECONDS == 5
+    assert c.STRUCTURED_DOC_SUFFIX_LEN == 10
+
+
 def test_resolve_model_uses_regulations_qa_when_complete():
     """regulations_qa 节完整（model_name/base_url/api_key 均非空）→ 用专用模型。"""
     resolved = resolve_regulations_model(_FULL_QA)

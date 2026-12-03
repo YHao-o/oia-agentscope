@@ -202,11 +202,6 @@ REGULATIONS_TOP_K_OVERRIDE: {{ .Values.api.regulations.topKOverride | quote }}
 REGULATIONS_RERANK_TOP_K_OVERRIDE: {{ .Values.api.regulations.rerankTopKOverride | quote }}
 REGULATIONS_DOMAIN_GATE_ENABLED: {{ .Values.api.regulations.domainGateEnabled | quote }}
 REGULATIONS_QUERY_UNDERSTANDING_ENABLED: {{ .Values.api.regulations.query.understandingEnabled | quote }}
-REGULATIONS_QUERY_REWRITE_HYDE_ENABLED: {{ .Values.api.regulations.query.rewriteHydeEnabled | quote }}
-REGULATIONS_QUERY_REWRITE_STEPBACK_ENABLED: {{ .Values.api.regulations.query.rewriteStepbackEnabled | quote }}
-REGULATIONS_QUERY_REWRITE_LLM_CLASSIFY_ENABLED: {{ .Values.api.regulations.query.rewriteLlmClassifyEnabled | quote }}
-REGULATIONS_QUERY_REWRITE_BUSINESS_CLASSIFY_ENABLED: {{ .Values.api.regulations.query.rewriteBusinessClassifyEnabled | quote }}
-REGULATIONS_QUERY_REWRITE_BUSINESS_INTENTS_ENABLED: {{ .Values.api.regulations.query.rewriteBusinessIntentsEnabled | quote }}
 {{ include "oia-agentscope.api.env" (dict "ctx" . "name" "REGULATIONS_LANGFUSE_PUBLIC_KEY" "value" .Values.api.regulations.langfuse.publicKey "field" "regulationsLangfusePublicKey") }}
 {{ include "oia-agentscope.api.env" (dict "ctx" . "name" "REGULATIONS_LANGFUSE_SECRET_KEY" "value" .Values.api.regulations.langfuse.secretKey "field" "regulationsLangfuseSecretKey") }}
 REGULATIONS_LANGFUSE_ENABLED: {{ .Values.api.regulations.langfuse.enabled | quote }}

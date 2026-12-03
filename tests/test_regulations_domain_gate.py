@@ -34,7 +34,7 @@ def test_understanding_defaults_false_and_new_flags(monkeypatch):
     monkeypatch.delenv("STRUCTURED_INTENT_LLM_FALLBACK", raising=False)
     monkeypatch.delenv("REGULATIONS_ENUM_LIST_LIMIT", raising=False)
     mod = importlib.reload(reg_config)
-    assert mod.REGULATIONS_QUERY_UNDERSTANDING_ENABLED is False
+    assert mod.REGULATIONS_QUERY_UNDERSTANDING_ENABLED is True
     assert mod.STRUCTURED_INTENT_LLM_FALLBACK is True
     assert mod.REGULATIONS_ENUM_LIST_LIMIT == 20
 
