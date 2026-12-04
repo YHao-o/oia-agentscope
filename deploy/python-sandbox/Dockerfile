@@ -19,17 +19,23 @@ FROM ${PYTHON_BASE_IMAGE}
 # smart-charts / academic-figures 出图中文标签必需；缺失时中文渲染为方块
 # 无需 fc-cache：slim 镜像无 fontconfig，matplotlib 自行扫描 /usr/share/fonts
 COPY fonts/ /tmp/fonts/
-RUN dpkg -i /tmp/fonts/*.deb && rm -rf /tmp/fonts
+# Bold 一支（约 64MB）删除：图表标签用常规字重即可，粗体中文
+# matplotlib 自动回退常规体；字体家族名不变（Noto Sans CJK）
+RUN dpkg -i /tmp/fonts/*.deb && rm -rf /tmp/fonts \
+    && rm -f /usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc
 
 COPY wheels/ /tmp/offline-wheels/
 
 # --no-index：完全离线安装，构建机无需外网；装完删除 wheel 控制镜像体积
+# 装完再删依赖包自带 tests（42MB）；__pycache__ 字节码保留，
+# 保证新沙箱首次 import 无需重新编译，冷启动速度不受影响
 RUN python -m pip install \
         --no-cache-dir \
         --no-index \
         --find-links=/tmp/offline-wheels \
         --requirement /tmp/offline-wheels/sandbox-requirements-pinned.txt \
-    && rm -rf /tmp/offline-wheels
+    && rm -rf /tmp/offline-wheels \
+    && find /usr/local/lib/python3.13/site-packages -maxdepth 2 -type d \( -name tests -o -name test \) -exec rm -rf {} +
 
 # 构建期冒烟验证 1：核心 import 全部通过才算构建成功（pymupdf 的 import 名即 pymupdf）
 RUN python -c "import pandas, numpy, matplotlib, scipy, pymupdf, docx, openpyxl, xlrd, yaml; print('sandbox deps OK')"

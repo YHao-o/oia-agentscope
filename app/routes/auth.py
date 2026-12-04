@@ -67,8 +67,8 @@ def success_response(data: Any) -> Dict[str, Any]:
     return {"code": 200, "msg": "success", "data": data}
 
 
-def error_response(code: int, msg: str) -> Dict[str, Any]:
-    return {"code": code, "msg": msg, "data": {}}
+def error_response(code: int, msg: str, data: Any = None) -> Dict[str, Any]:
+    return {"code": code, "msg": msg, "data": data or {}}
 
 
 def _enrich_agent_access(permissions: dict, agent_definitions: dict) -> None:
@@ -256,10 +256,12 @@ async def _build_auth_success(result: dict, request: Request) -> dict:
 async def login(request: Request, login_req: LoginRequest):
     result = await verify_login(login_req.username, login_req.password)
     if not result.get("verification"):
-        # mng 模式下透传 mng 的 code/message；mock 失败回退 401
+        # mng 模式下透传 mng 的 code/message/data（如 1001 首次登录需
+        # 携带 user_info 与 token 供前端修改密码）；mock 失败回退 401
         return error_response(
             result.get("code", 401),
             result.get("message", "用户名或密码错误"),
+            result.get("data"),
         )
     return await _build_auth_success(result, request)
 

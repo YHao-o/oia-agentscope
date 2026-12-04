@@ -150,7 +150,14 @@ async def verify_login_via_mng(username: str, password: str) -> dict:
                 f"[user_dao] mng 登录失败: status={resp.status_code} "
                 f"code={code} message={message}"
             )
-            return {"verification": False, "code": code, "message": message}
+            # 透传 mng 的 data：首次登录（code=1001）时前端需要其中的
+            # user_info/access_token 才能进入修改密码流程
+            return {
+                "verification": False,
+                "code": code,
+                "message": message,
+                "data": body.get("data") or {},
+            }
     except Exception as e:
         logger.exception(f"[user_dao] 调用 mng 登录服务失败: {e}")
         return {"verification": False, "code": 500, "message": "登录服务异常"}
