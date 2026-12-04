@@ -175,8 +175,13 @@ def create_policy_qa_tool(
     user_id: str,
     redis_client,
     knowledge_bases: Optional[list[str]] = None,
+    user_department: str = "",
 ) -> FunctionTool:
     """创建制度问答 FunctionTool（闭包，捕获 user_id 与 redis_client）。
+
+    user_department 透传给制度问答服务写入 Langfuse trace 的 userDepartment
+    元数据（数据大盘「按部门检索量」的唯一来源）；调用方须传入当前请求 JWT
+    中的部门，缺省空串会导致大盘该部门检索量恒为 0。
 
     工具签名只暴露 `question` 参数；知识库 ID 列表由宿主侧根据 Redis 中缓存的
     用户权限自动映射填充，模型无法指定或探测全部知识库 ID。
@@ -247,7 +252,7 @@ def create_policy_qa_tool(
             # 是否检索已由 Agent 判定，这里只执行查询；query 理解使用服务默认值（True）。
             result = await svc.run_general_qa(
                 question=question, kb_ids=kb_ids, user_id=user_id,
-                user_department="",
+                user_department=user_department,
             )
             answer = result.answer
             citations = [c.model_dump() for c in result.citations]

@@ -433,6 +433,7 @@ class OrchestratorService:
         message_pair_id: Optional[str] = None,
         session_service: Optional[Any] = None,
         round_state: Optional[RoundState] = None,
+        user_department: str = "",
     ) -> tuple:
         """获取/创建工作区并组装注册表与工厂（委托 workspace_assembler）。
 
@@ -459,6 +460,7 @@ class OrchestratorService:
             agent_bound_tools=self._agent_bound_tools,
             session_service=session_service,
             round_state=round_state,
+            user_department=user_department,
         )
 
     def _span(self, langfuse_service: Any, name: str, input_dict: dict) -> Any:
@@ -687,6 +689,7 @@ class OrchestratorService:
         message_pair_id: Optional[str] = None,
         round_state: Optional[RoundState] = None,
         input_probe_task: Optional["asyncio.Task"] = None,
+        user_department: str = "",
     ) -> AsyncGenerator[str, None]:
         """编排主流程：改写 → 识别 → 选择编排器 → 执行。
 
@@ -786,6 +789,7 @@ class OrchestratorService:
                 message_pair_id=message_pair_id,
                 session_service=session_service,
                 round_state=rs,
+                user_department=user_department,
             ),
             name="workspace-prepare",
         )

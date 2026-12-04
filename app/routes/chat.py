@@ -230,6 +230,9 @@ async def chat(request: Request, body: ChatRequest, user: dict = Depends(current
             cancel_event=run.cancel_event, run_id=run.run_id,
             workspace_manager=getattr(request.app.state, "workspace_manager", None),
             is_new_session=is_new_session,
+            # 透传 JWT 部门：制度问答工具写入 Langfuse userDepartment，
+            # 数据大盘按部门统计检索量依赖该字段（缺失则检索量恒为 0）
+            user_department=user.get("department") or "",
         )) as generation:
             async for ev in generation:
                 yield ev
