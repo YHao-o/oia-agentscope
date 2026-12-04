@@ -63,8 +63,8 @@ _OPTIONAL_SKILLS = [
 ]
 
 
-def success_response(data: Any) -> Dict[str, Any]:
-    return {"code": 200, "msg": "success", "data": data}
+def success_response(data: Any,code: int = 200) -> Dict[str, Any]:
+    return {"code": code, "msg": "success", "data": data}
 
 
 def error_response(code: int, msg: str, data: Any = None) -> Dict[str, Any]:
@@ -249,7 +249,7 @@ async def _build_auth_success(result: dict, request: Request) -> dict:
         "agent_access": _build_agent_access(permissions),
         "skill_blacklist": permissions["skill_blacklist"],
         "optional_skills": _OPTIONAL_SKILLS,
-    })
+    }, result.get("code") or 200)
 
 
 @router.post("/login")
@@ -261,7 +261,6 @@ async def login(request: Request, login_req: LoginRequest):
         return error_response(
             result.get("code", 401),
             result.get("message", "用户名或密码错误"),
-            result.get("data"),
         )
     return await _build_auth_success(result, request)
 
