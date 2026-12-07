@@ -46,7 +46,8 @@ def _qa_response(answer="报销标准如下", with_citation=True):
 
 async def _call_tool(monkeypatch, *, perms=None, perms_error=None,
                      service=None, service_error=None, service_not_ready=False,
-                     question="差旅报销标准是什么？", knowledge_bases=None):
+                     question="差旅报销标准是什么？", knowledge_bases=None,
+                     user_department=""):
     """构造工具并调用，返回 ToolChunk。"""
     if perms_error is not None:
         monkeypatch.setattr(
@@ -70,6 +71,7 @@ async def _call_tool(monkeypatch, *, perms=None, perms_error=None,
 
     tool = create_policy_qa_tool(
         "u1", redis_client=MagicMock(), knowledge_bases=knowledge_bases,
+        user_department=user_department,
     )
     return await tool.call(question=question)
 
@@ -179,6 +181,26 @@ async def test_tool_with_permission_calls_local_service(monkeypatch):
     # citations 写入 metadata（由事件层透传）
     assert chunk.is_last is True
     assert chunk.metadata["citations"][0]["document_name"] == "差旅报销办法"
+
+
+@pytest.mark.asyncio
+async def test_tool_passes_user_department_to_service(monkeypatch):
+    """JWT 部门透传到服务：写入 Langfuse trace 的 userDepartment。
+
+    数据大盘「按部门检索量」只认该字段；历史上工具层写死空串导致检索量恒为 0。
+    """
+    service = MagicMock()
+    service.run_general_qa = AsyncMock(return_value=_qa_response())
+
+    await _call_tool(
+        monkeypatch,
+        perms=_permissions_json(["金科制度问答"]),
+        service=service,
+        user_department="信息科技部",
+    )
+
+    kwargs = service.run_general_qa.await_args.kwargs
+    assert kwargs["user_department"] == "信息科技部"
 
 
 @pytest.mark.asyncio

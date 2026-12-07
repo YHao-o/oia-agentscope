@@ -917,6 +917,7 @@ async def generate_response(
     workspace_manager: Any = None,
     run_id: Optional[str] = None,
     is_new_session: bool = False,
+    user_department: str = "",
 ) -> AsyncGenerator[str, None]:
     """根据消息列表生成流式回复（多智能体编排版本）。
 
@@ -1205,6 +1206,7 @@ async def generate_response(
                 message_pair_id=message_pair_id,
                 round_state=round_state,
                 input_probe_task=probe_task,
+                user_department=user_department,
             )))
             async for event_str in orchestration_stream:
                 # 取消检查点：每个事件之间检测一次（LLM chunk 之间会回到本循环）

@@ -70,6 +70,7 @@ async def assemble_workspace_components(
     agent_bound_tools: Optional[dict] = None,
     session_service: Optional[Any] = None,
     round_state: Optional[Any] = None,
+    user_department: str = "",
 ) -> tuple:
     """获取/创建工作区并组装注册表与工厂（依赖沙箱，可与意图链路并行）。
 
@@ -135,6 +136,7 @@ async def assemble_workspace_components(
         user_id=user_id,
         redis_client=redis_client,
         knowledge_bases=knowledge_bases,
+        user_department=user_department,
     )
     # 卡片反馈工具（同轮暂停-恢复，闭包注入 session_id）
     feedback_tool = create_feedback_tool(session_id=session_id_safe)
