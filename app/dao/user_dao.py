@@ -133,9 +133,10 @@ async def verify_login_via_mng(username: str, password: str) -> dict:
                 body = {}
 
             # mng 返回: {"code":200, "message":"登录成功", "data":{...}}
-            if resp.status_code == 200 and body.get("code") == 200:
+            if resp.status_code == 200 and (body.get("code") == 200 or body.get("code")==1001):
                 data = body.get("data", {}) or {}
                 return {
+                    "code":body.get("code",200),
                     "verification": True,
                     "user_info": data.get("user_info", {}),
                     "permissions": data.get("permissions", {}),
