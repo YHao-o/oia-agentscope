@@ -1152,6 +1152,35 @@ class OpenSandboxWorkspaceManager:
             )
             return False
 
+    async def write_session_binary_file(
+        self, user_id: str, session_id: str, rel_path: str, data: bytes
+    ) -> bool:
+        """把二进制原件写入会话工作目录（上传原件同步到 uploads_raw/ 使用）。
+
+        rel_path 需为工作区内相对路径；失败返回 False，调用方静默降级。
+        """
+        rel = self._normalize_rel(rel_path)
+        if rel is None or not data:
+            return False
+        try:
+            adapter = await self._get_adapter(user_id, session_id)
+            if adapter is None:
+                return False
+            import shlex
+
+            abs_path = f"{self._session_dir(session_id)}/{rel}"
+            abs_dir = abs_path.rsplit("/", 1)[0]
+            await adapter.bash(f"mkdir -p {shlex.quote(abs_dir)}")
+            await adapter.write_bytes(abs_path, data)
+            return True
+        except Exception:
+            logger.warning(
+                f"[opensandbox_ws] write_session_binary_file 失败 "
+                f"user={user_id} session={session_id} rel={rel_path}",
+                exc_info=True,
+            )
+            return False
+
     async def stat_session_file(
         self, user_id: str, session_id: str, rel_path: str
     ) -> int | None:

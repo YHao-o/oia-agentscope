@@ -71,7 +71,7 @@ class OpenSandboxToolAdapter:
 
         extensions = "|".join(sorted(ALLOWED_EXTENSIONS))
         scan = (
-            "find . -regextype posix-extended \\( -path ./uploads -o -path ./data -o -path ./skills \\) -prune "
+            "find . -regextype posix-extended \\( -path ./uploads -o -path ./uploads_raw -o -path ./data -o -path ./skills \\) -prune "
             f"-o -type f -iregex '.*[.]({extensions})' -printf '%T@ %s %P\\0' | base64 -w0 && printf '.'"
         )
         result = await self.bash("bash -o pipefail -c " + shlex.quote(scan), timeout=30)
@@ -182,6 +182,12 @@ class OpenSandboxToolAdapter:
     # ---- Write 等价 ----
     async def write(self, path: str, content: str) -> None:
         """写入文件。"""
+        await self._sandbox.files.write_files([
+            WriteEntry(path=path, data=content, mode=644)
+        ])
+
+    async def write_bytes(self, path: str, content: bytes) -> None:
+        """写入二进制文件（原件同步到沙箱使用）。"""
         await self._sandbox.files.write_files([
             WriteEntry(path=path, data=content, mode=644)
         ])

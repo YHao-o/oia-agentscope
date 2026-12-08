@@ -4,6 +4,7 @@
 - 图片/文档/pdf/表格 → MinerU（提交 + 轮询，逻辑迁移自原 tools/mineru_tools.py）
 - 音频 → OpenAI 兼容 /v1/chat/completions（音频 base64 data URI 传入，默认 Qwen3-ASR-1.7B）
 - 纯文本 → 直接解码
+- .doc / .xls 旧版 Office → 不解析，原件落工作区 uploads_raw/，由 ReadDoc/ReadXls 工具读取
 - 其余 → 只入库不解析（不注入提示词）
 
 成功与失败都写 parsed_content：失败/超时写入提示文案，
@@ -14,6 +15,7 @@ import base64
 import logging
 import uuid
 from pathlib import Path
+from typing import Optional
 
 import httpx
 
@@ -69,6 +71,14 @@ def acquire_upload_slot():
 # 音频扩展名（media_type 可能缺失或不规范，扩展名兜底）
 _AUDIO_EXTENSIONS = {".m4a", ".mp3", ".wav", ".webm", ".aac", ".ogg", ".flac", ".wma"}
 
+# 纯文本代码/配置扩展名：直接按文本解码，不走 MinerU
+_TEXT_CODE_EXTENSIONS = {
+    ".py", ".js", ".ts", ".jsx", ".tsx", ".vue", ".css", ".scss", ".less",
+    ".html", ".htm", ".java", ".go", ".rs", ".c", ".cpp", ".h", ".hpp",
+    ".sql", ".sh", ".bat", ".ps1", ".json", ".xml", ".yml", ".yaml",
+    ".toml", ".ini", ".conf",
+}
+
 # 扩展名 → data URI 的 mime（chat 接口按 base64 data URI 传音频）
 _AUDIO_MIME_BY_EXT = {
     ".mp3": "audio/mpeg",
@@ -100,14 +110,23 @@ def classify_parse_type(media_type: str, filename: str) -> str:
     """按 media_type（优先）与扩展名（兜底）判定解析方式。
 
     Returns:
-        "mineru" | "asr" | "plain_text" | "none"
+        "mineru" | "asr" | "plain_text" | "legacy" | "none"
     """
     ext = Path(filename or "").suffix.lower()
+    # 旧版 Office 二进制格式：MinerU 无法可靠解析，保留原件交给
+    # ReadDoc / ReadXls 工具直接读取。
+    if ext in {".doc", ".xls"}:
+        return "legacy"
     if (media_type or "").startswith("audio/") or ext in _AUDIO_EXTENSIONS:
         return "asr"
     if (media_type or "").startswith("image/"):
         return "mineru"
-    if (media_type or "") in {"text/plain", "text/csv"} or ext in {".txt", ".md", ".csv"}:
+    if (
+        ext in _TEXT_CODE_EXTENSIONS
+        or ext in {".txt", ".md", ".csv"}
+        or (media_type or "").startswith("text/")
+        or (media_type or "") in {"application/json", "application/xml"}
+    ):
         return "plain_text"
     if ext in _MINERU_EXTENSIONS:
         return "mineru"
@@ -294,8 +313,28 @@ async def transcribe_audio(content: bytes, filename: str, file_id: int | None = 
         return f"解析失败，音频解析服务暂时无法解析该文件（{e}）"
 
 
-async def _parse_and_store(dao, file_id: int, content: bytes, filename: str, parse_type: str) -> None:
+async def _parse_and_store(
+    dao, file_id: int, content: bytes, filename: str, parse_type: str,
+    session_id: Optional[str] = None,
+) -> None:
     """后台解析并写库（含 Langfuse 埋点）。任何异常都收敛为入库的失败文案。"""
+    # 原件落本地持久化目录，供 uploads_raw/ 沙箱同步与 .doc/.xls 工具读取。
+    # 音频（asr）只需转写文本，不保留大体积原件。
+    if session_id and parse_type != "asr":
+        from app.services.upload_original_store import save_original
+        await save_original(session_id, file_id, filename, content)
+
+    if parse_type == "legacy":
+        ext = Path(filename or "").suffix.lower()
+        tool = "ReadDoc" if ext == ".doc" else "ReadXls"
+        await dao.update_parse_result(
+            file_id,
+            "completed",
+            f"该文件为旧版 Office 格式（{ext}），无法直接解析为 Markdown。"
+            f"原件已保存到工作区 uploads_raw/ 下，请调用 {tool} 工具读取原件内容。",
+        )
+        return
+
     from app.services.langfuse_service import derive_trace_id, get_current_langfuse
 
     langfuse_service = get_current_langfuse()
@@ -380,11 +419,14 @@ async def _parse_and_store(dao, file_id: int, content: bytes, filename: str, par
 
 
 async def _parse_and_store_limited(
-    dao, file_id: int, content: bytes, filename: str, parse_type: str
+    dao, file_id: int, content: bytes, filename: str, parse_type: str,
+    session_id: Optional[str] = None,
 ) -> None:
     """信号量限流后执行解析：超出并发上限的任务在后台排队，不影响上传响应。"""
     async with _PARSE_SEMAPHORE:
-        await _parse_and_store(dao, file_id, content, filename, parse_type)
+        await _parse_and_store(
+            dao, file_id, content, filename, parse_type, session_id
+        )
 
 
 async def start_background_parse(
@@ -401,14 +443,18 @@ async def start_background_parse(
     if dao is None:
         raise RuntimeError("upload_file_dao 未初始化（app.state.upload_file_dao 缺失）")
 
+    owns_admission = admission is None
     admission = admission or acquire_upload_slot()
     try:
         parse_type = classify_parse_type(media_type, filename)
         file_id = await dao.insert(
             session_id, user_id, filename, media_type, parse_type, len(content)
         )
+        # 原件落盘放在后台解析任务内，避免阻塞上传响应；取消窗口也与原来一致。
         task = asyncio.create_task(
-            _parse_and_store_limited(dao, file_id, content, filename, parse_type),
+            _parse_and_store_limited(
+                dao, file_id, content, filename, parse_type, session_id
+            ),
             name=f"upload-parse-{file_id}",
         )
         _PARSE_TASKS.add(task)
@@ -421,5 +467,7 @@ async def start_background_parse(
         task.add_done_callback(finished)
         return file_id
     except BaseException:
-        admission.release()
+        # admission 由上传路由传入时由路由 finally 统一释放，避免双重释放
+        if owns_admission:
+            admission.release()
         raise

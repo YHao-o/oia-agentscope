@@ -334,7 +334,9 @@ async def test_start_background_parse_inserts_and_schedules_task():
         )
         # 等后台任务被调度执行
         await asyncio.sleep(0.01)
-        mock_parse.assert_awaited_once_with(dao, 42, b"content", "a.pdf", "mineru")
+        mock_parse.assert_awaited_once_with(
+            dao, 42, b"content", "a.pdf", "mineru", "s1"
+        )
 
 
 @pytest.mark.asyncio

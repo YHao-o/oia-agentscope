@@ -180,7 +180,7 @@ async def test_persist_heals_missing_bound_files():
 @pytest.mark.asyncio
 async def test_persist_missing_dependency_returns_empty():
     request = _make_request([_row("a.pdf", "内容")])
-    empty = {"file_ids": [], "sandbox_files": []}
+    empty = {"file_ids": [], "sandbox_files": [], "sandbox_originals": []}
     # workspace_manager 为 None → 静默降级返回空
     assert await persist_upload_files_to_workspace(
         request, "sess-1", "user-1", None

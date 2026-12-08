@@ -9,7 +9,6 @@ from app.services.file_service import FileService
 from app.config import (
     UPLOAD_MAX_SIZE_MB,
     UPLOAD_AV_MAX_SIZE_MB,
-    UPLOAD_ALLOWED_MEDIA_TYPES,
 )
 from app.models.upload import UploadResponse, UploadErrorResponse
 from app.services.file_parse_service import acquire_upload_slot, classify_parse_type, start_background_parse
@@ -49,16 +48,11 @@ async def upload_file(
                 msg=f"文件大小超过限制（最大 {limit_mb}MB）",
             ).model_dump(),
         )
-    # Validate media type
-    if not FileService.validate_media_type(media_type, UPLOAD_ALLOWED_MEDIA_TYPES):
-        raise HTTPException(
-            status_code=415,
-            detail=UploadErrorResponse(
-                code=415,
-                msg="不支持的文件类型",
-            ).model_dump(),
-        )
-    if classify_parse_type(media_type, file.filename or "unknown") == "none":
+    # Validate media type / extension：只要解析分类可识别即允许。
+    # 代码与配置类文件（py/js/vue/css/html/java 等）常被浏览器上报为
+    # application/octet-stream，不能仅依赖 media_type 白名单。
+    parse_type = classify_parse_type(media_type, file.filename or "unknown")
+    if parse_type == "none":
         logger.warning(
             "[upload] 拒绝不可解析文件 media_type=%s filename=%s",
             media_type, file.filename,

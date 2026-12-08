@@ -617,7 +617,10 @@ async def _detect_and_emit_files(
             # 白名单过滤：常规文档/表格/演示/图片及指定代码文件下发前端并落库，
             # svg/log 等过程文件不进入 files_generated 事件与 session_files
             new_files = filter_allowed(
-                diff(before_files, after_files, exclude_prefixes=("uploads/",))
+                diff(
+                    before_files, after_files,
+                    exclude_prefixes=("uploads/", "uploads_raw/"),
+                )
             )
             for rel_path in new_files:
                 if completed_files is not None and (

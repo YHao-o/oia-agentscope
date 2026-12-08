@@ -873,7 +873,8 @@ class OrchestratorService:
                 )
                 round_state.consumed_upload_ids = persisted["file_ids"]
                 upload_ctx = await load_upload_context(
-                    request, session_id, persisted["sandbox_files"]
+                    request, session_id, persisted["sandbox_files"],
+                    persisted.get("sandbox_originals"),
                 )
                 user_input = append_upload_context(user_input, upload_ctx)
                 async with aclosing(self._capture_tokens_from_stream(
@@ -1021,7 +1022,8 @@ class OrchestratorService:
         )
         round_state.consumed_upload_ids = persisted["file_ids"]
         upload_ctx = await load_upload_context(
-            request, session_id, persisted["sandbox_files"]
+            request, session_id, persisted["sandbox_files"],
+            persisted.get("sandbox_originals"),
         )
         if upload_ctx:
             for intent in intent_result.intents:

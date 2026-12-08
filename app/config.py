@@ -83,6 +83,16 @@ UPLOAD_ALLOWED_MEDIA_TYPES = [
 # 生成文件持久化目录（相对项目根；沙箱会话文件在每轮结束后搬运到此目录，
 # 供会话结束后继续下载；留空则禁用持久化，下载地址回退沙箱）
 SESSION_FILES_PERSIST_DIR = os.getenv("SESSION_FILES_PERSIST_DIR", "data/session_files")
+# 上传原件持久化目录（相对项目根；按 session_id/file_id 存放，供
+# uploads_raw/ 沙箱同步与 ReadDoc/ReadXls 工具读取；留空则禁用原件持久化）。
+# 默认放在生成文件持久化目录下，复用同一持久卷；目录名带点前缀，
+# 避免与合法 session_id（[A-Za-z0-9_-]{1,64}）冲突。
+UPLOAD_ORIGINALS_DIR = os.getenv(
+    "UPLOAD_ORIGINALS_DIR",
+    os.path.join(SESSION_FILES_PERSIST_DIR, ".upload_originals")
+    if SESSION_FILES_PERSIST_DIR
+    else "data/upload_originals",
+)
 
 # SSE 流式响应心跳间隔（秒）：源流静默超过该时长时发送 ': ping' 注释行，
 # 防止反向代理按空闲连接切断；<=0 禁用心跳

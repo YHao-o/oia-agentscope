@@ -34,6 +34,7 @@ _UPLOAD_WAIT_POLL_INTERVAL = 1.0
 _UPLOAD_STILL_PARSING_HINTS = {
     "mineru": "该文件仍在解析中（MinerU 解析尚未完成），请告知用户稍后重试，不要声称该文件解析失败或超时。",
     "asr": "该文件仍在解析中（音频转写尚未完成），请告知用户稍后重试，不要声称该文件解析失败或超时。",
+    "legacy": "该文件为旧版 Office 格式（.doc/.xls），原件已保存到 uploads_raw/，请调用 ReadDoc/ReadXls 读取。",
 }
 _UPLOAD_STILL_PARSING_HINT_DEFAULT = (
     "该文件仍在解析中，请告知用户稍后重试，不要声称该文件解析失败或超时。"
@@ -41,8 +42,10 @@ _UPLOAD_STILL_PARSING_HINT_DEFAULT = (
 
 # 解析失败文案约定：真正解析失败的文件，其正文即以「解析失败」/「解析超时」开头。
 _UPLOAD_FAILURE_NOTICE = (
-    "说明：若某文件正文以「解析失败」或「解析超时」开头，表示该文件确实未能解析"
-    "成功，请如实告知用户，不要编造其内容；其余文件为正常解析结果。"
+    "说明：若某文件正文以「解析失败」或「解析超时」开头，表示该文件未能解析"
+    "成功。若其原件已同步到 uploads_raw/，请先尝试读取原件（.doc 用 ReadDoc、"
+    ".xls 用 ReadXls；.docx/.xlsx 可用 bash 调用 python-docx/openpyxl）后再回答；"
+    "原件也无法读取时如实告知用户，不要编造内容；其余文件为正常解析结果。"
 )
 
 # 文件状态 → 展示标记（档案/提示共用）
@@ -118,12 +121,17 @@ async def wait_for_upload_parsing(
 
 
 async def load_upload_context(
-    request: Any, session_id: Optional[str], sandbox_files: Optional[list[str]] = None
+    request: Any,
+    session_id: Optional[str],
+    sandbox_files: Optional[list[str]] = None,
+    sandbox_originals: Optional[list[str]] = None,
 ) -> str:
     """检索该会话未绑定消息的上传文件解析内容，拼接为提示词片段。
 
     sandbox_files：已成功写入沙箱的解析文件相对路径（persist_upload_files_to_workspace
     的返回值）。非空时注入"已保存到沙箱可读取"的就近声明，空时注入"不在沙箱勿查找"。
+    sandbox_originals：已成功写入沙箱的原件相对路径（uploads_raw/），用于告知
+    模型 .doc/.xls 原件可用 ReadDoc/ReadXls 读取。
 
     上传文件在 /upload 时即后台解析入库（见 file_parse_service）；
     此处只取 message_id IS NULL 且解析内容非空的记录（失败文案也算，
@@ -161,15 +169,39 @@ async def load_upload_context(
     # 同时做指代消歧：沙箱 uploads/ 与对话历史里可能残留此前轮次的旧文件，
     # 必须明确"这个文件"默认指本轮新上传的文件（多轮上传串答的根因之一）
     if sandbox_files:
+        if sandbox_originals:
+            original_hint = (
+                "上传原件已同步保存到沙箱工作目录 uploads_raw/ 下，保留原文件名"
+                "与扩展名。优先读取 uploads/ 下的 .md 解析副本；只有以下情况才读原件："
+                "① .doc / .xls 旧格式（用 ReadDoc / ReadXls 工具）；"
+                "② 需要原始表格数值、公式或文档结构；"
+                "③ .md 内容显示解析失败。.docx/.xlsx 原件可在 bash 中用 "
+                "python-docx / openpyxl 读取。不要用 Read 工具直接读二进制文件，"
+                "会返回乱码。"
+            )
+        else:
+            original_hint = (
+                "本轮上传的原件（图片/PDF 等本体）不在沙箱文件系统中，"
+                "请基于解析文本回答。"
+            )
         parts.append(
             "以下是用户本轮新上传、此前未处理过的文件（解析文本已同步保存到"
-            "沙箱工作目录 uploads/ 下，文件名为「原文件名.md」（保留原扩展名，"
-            "如 报告.pdf → uploads/报告.pdf.md）；上传的原件（图片/PDF 等本体）"
-            "不会出现在沙箱，沙箱里只有该 .md 文本，可直接读取处理；"
-            "请基于以下文本或沙箱中对应 .md 文件回答，不要向用户表示找不到文件）。"
+            "沙箱工作目录 uploads/ 下，文件名为「主文件名+原扩展名+.md」，"
+            "如 报告.pdf → uploads/报告.pdf.md；"
+            + original_hint
+            + "请基于以下文本或沙箱中对应 .md 文件回答，不要向用户表示找不到文件）。"
             "沙箱 uploads/ 目录中还可能留有此前轮次的历史文件，对话历史里也可能"
             "出现过旧文件内容；除非用户明确点名，回答应基于本轮新上传的文件——"
             "用户提问指代不明确（如\"这个文件\"）时，默认指本轮新上传的文件。"
+        )
+    elif sandbox_originals:
+        parts.append(
+            "注意：以下为用户本轮新上传、此前未处理过的文件。解析文本未能写入"
+            "沙箱 uploads/，但原件已同步到 uploads_raw/（保留原文件名）。"
+            "请优先基于以下文本回答；确需读取原件时，.doc/.xls 用 "
+            "ReadDoc/ReadXls，.docx/.xlsx 用 bash + python-docx/openpyxl，"
+            "不要用 Read 工具直接读二进制文件。用户提问指代不明确（如"
+            "\"这个文件\"）时，默认指本轮新上传的文件。"
         )
     else:
         parts.append(
@@ -222,19 +254,19 @@ async def persist_upload_files_to_workspace(
 ) -> dict:
     """把未消费上传文件的解析文本写入沙箱工作目录（uploads/xxx.md）。
 
-    模型习惯到沙箱文件系统找用户上传的文件（原件不落沙箱、只注入
-    截断文本，导致"找不到文件"的用户可见问题）；本函数把解析文本
-    落成沙箱实体文件，让模型"找了也找得到"。
+    模型习惯到沙箱文件系统找用户上传的文件；本函数把解析文本及原件
+    落成沙箱实体文件（uploads/ 与 uploads_raw/），让模型"找了也找得到"。
 
     返回 {"file_ids": 本轮消费的文件 id 列表, "sandbox_files": 成功
-    写入的相对路径列表}：file_ids 供轮末 bind_message_id 精确绑定
-    （只绑本轮真正消费过的文件）。任何失败仅告警并跳过，降级为
-    纯注入模式（load_upload_context 走 sandbox_files=None 分支）。
+    写入的相对路径列表, "sandbox_originals": 成功写入的原件路径列表}：
+    file_ids 供轮末 bind_message_id 精确绑定（只绑本轮真正消费过的文件）。
+    任何失败仅告警并跳过，降级为纯注入模式（load_upload_context 走
+    sandbox_files=None 分支）。
 
     另含沙箱自愈：沙箱被淘汰重建后会话目录为空，已绑定文件不会再
-    走注入链路；对沙箱中缺失的历史解析文件做幂等补写。
+    走注入链路；对沙箱中缺失的历史解析文件与原件做幂等补写。
     """
-    empty: dict = {"file_ids": [], "sandbox_files": []}
+    empty: dict = {"file_ids": [], "sandbox_files": [], "sandbox_originals": []}
     if not (request and session_id and user_id and workspace_manager):
         return empty
     dao = _get_upload_dao(request)
@@ -249,6 +281,7 @@ async def persist_upload_files_to_workspace(
         return empty
     file_ids: list = []
     written: list[str] = []
+    originals: list[str] = []
     for row in rows:
         content = row.get("parsed_content") or ""
         if not content:
@@ -265,16 +298,67 @@ async def persist_upload_files_to_workspace(
             logger.warning(
                 f"[upload_persist] 写入沙箱失败 rel={rel}，跳过", exc_info=True
             )
-            continue
+            ok = False
         if ok:
             written.append(rel)
+        original_rel = await _write_original_to_sandbox(
+            workspace_manager, user_id, session_id, row
+        )
+        if original_rel:
+            originals.append(original_rel)
     if written:
         logger.info(
             "[upload_persist] 已写入 %s 个解析文件到沙箱 uploads/: %s",
             len(written), written,
         )
+    if originals:
+        logger.info(
+            "[upload_persist] 已写入 %s 个原件到沙箱 uploads_raw/: %s",
+            len(originals), originals,
+        )
     await _heal_missing_upload_files(dao, workspace_manager, user_id, session_id)
-    return {"file_ids": file_ids, "sandbox_files": written}
+    return {
+        "file_ids": file_ids,
+        "sandbox_files": written,
+        "sandbox_originals": originals,
+    }
+
+
+async def _write_original_to_sandbox(
+    workspace_manager: Any,
+    user_id: str,
+    session_id: str,
+    row: dict,
+    existing: Optional[set] = None,
+) -> Optional[str]:
+    """把一条上传记录的原件写入沙箱 uploads_raw/，返回相对路径。
+
+    原件缺失（如音频未持久化）或写入失败返回 None，调用方静默降级。
+    existing：沙箱现有文件集合，命中时跳过（自愈幂等用）。
+    """
+    fid = row.get("id")
+    filename = row.get("filename", "")
+    if fid is None or not filename:
+        return None
+    rel = f"uploads_raw/{_sandbox_safe_name(filename)}"
+    if existing is not None and rel in existing:
+        return None
+    from app.services.upload_original_store import load_original
+
+    writer = getattr(workspace_manager, "write_session_binary_file", None)
+    if writer is None:
+        return None
+    data = await load_original(session_id, fid, filename)
+    if not data:
+        return None
+    try:
+        ok = await writer(user_id, session_id, rel, data)
+    except Exception:
+        logger.warning(
+            f"[upload_persist] 写入沙箱原件失败 rel={rel}，跳过", exc_info=True
+        )
+        return None
+    return rel if ok else None
 
 
 async def _heal_missing_upload_files(
@@ -306,24 +390,34 @@ async def _heal_missing_upload_files(
         )
         return
     healed: list[str] = []
+    healed_originals: list[str] = []
     for row in all_rows:
         if row.get("message_id") is None:
             continue  # 未绑定文件本轮已正常写入，无需自愈
         rel = f"uploads/{_sandbox_safe_name(row.get('filename', ''))}.md"
-        if rel in existing:
-            continue
-        try:
-            ok = await workspace_manager.write_session_file(
-                user_id, session_id, rel, row.get("parsed_content") or ""
-            )
-        except Exception:
-            continue
-        if ok:
-            healed.append(rel)
+        if rel not in existing:
+            try:
+                ok = await workspace_manager.write_session_file(
+                    user_id, session_id, rel, row.get("parsed_content") or ""
+                )
+            except Exception:
+                ok = False
+            if ok:
+                healed.append(rel)
+        original_rel = await _write_original_to_sandbox(
+            workspace_manager, user_id, session_id, row, existing
+        )
+        if original_rel:
+            healed_originals.append(original_rel)
     if healed:
         logger.info(
             "[upload_persist] 沙箱自愈补写 %s 个历史解析文件: %s",
             len(healed), healed,
+        )
+    if healed_originals:
+        logger.info(
+            "[upload_persist] 沙箱自愈补写 %s 个历史原件: %s",
+            len(healed_originals), healed_originals,
         )
 
 
@@ -368,7 +462,9 @@ async def _build_session_archive(
         return ""
     lines = [
         "【本会话历史已处理文件】",
-        "以下文件在此前轮次已处理过，解析副本保存在沙箱工作目录 uploads/ 下：",
+        "以下文件在此前轮次已处理过，解析副本保存在沙箱工作目录 uploads/ 下；"
+        "原件（若保留）位于 uploads_raw/，需要读取 .doc / .xls 原件时使用"
+        " ReadDoc / ReadXls 工具：",
     ]
     for r in bound:
         fn = r.get("filename", "")

@@ -14,6 +14,12 @@ ARG PYTHON_BASE_IMAGE=registry.ccdc.cn:5000/python:3.13-slim
 
 FROM ${PYTHON_BASE_IMAGE}
 
+# ---- antiword：读取 .doc（Word 97-2003）纯文本，ReadDoc 工具依赖 ----
+# 离线 deb 安装（与 CJK 字体同模式）：deb 位于构建上下文 wheels/ 目录
+# （来源 packages.debian.org antiword_0.37-18_amd64.deb，依赖仅 libc6，slim 镜像自带）
+COPY wheels/antiword_*_amd64.deb /tmp/debs/
+RUN dpkg -i /tmp/debs/antiword_*.deb && rm -rf /tmp/debs
+
 # ---- CJK 字体（apt 包，离线 deb 安装，不走 pip）----
 # 来源：packages.debian.org 下载 fonts-noto-cjk 的 _all.deb（无其他依赖）
 # smart-charts / academic-figures 出图中文标签必需；缺失时中文渲染为方块

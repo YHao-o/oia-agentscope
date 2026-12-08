@@ -370,15 +370,24 @@ class AgentRegistry:
         if session_id:
             workspace_dir = f"/data/workspaces/{session_id}"
             uploads_dir = os.path.join(workspace_dir, "uploads")
+            uploads_raw_dir = os.path.join(workspace_dir, "uploads_raw")
             workspace_guidance = (
                 f"当前工作区目录：{workspace_dir}。\n"
                 "只能在该工作区目录及其子目录下创建、编辑或导出文件，"
                 "绝不允许修改该工作区目录之外的文件。\n"
-                f"本会话此前轮次上传文件的解析副本位于：{uploads_dir}/，"
-                "文件名通常为 <原文件名>.md。"
-                "用户点名或指代历史文件时，可读取该目录下对应文件获取内容。"
-                "这里的 uploads/ 是当前工作区内的子目录，不是根目录 /uploads。"
-                "找不到对应文件时如实说明，不假装已经读取。\n"
+                f"本会话上传文件有两个位置：\n"
+                f"- {uploads_dir}/：解析后的 Markdown 文本副本，文件名为"
+                "「原文件名+原扩展名.md」（例：报告.pdf → uploads/报告.pdf.md）；\n"
+                f"- {uploads_raw_dir}/：原始文件本体（若保留；音频不保留），"
+                "文件名与扩展名保持原样。\n"
+                "优先读 uploads/ 下的 .md 副本。只有以下情况才读 uploads_raw/ 原件："
+                "① .doc / .xls 旧格式（用 ReadDoc / ReadXls 工具）；"
+                "② 需要原始表格数值、公式或文档结构；"
+                "③ .md 内容显示解析失败。.docx / .xlsx 原件可在 bash 中用 "
+                "python-docx / openpyxl 读取。"
+                "禁止用 Read 工具直接读二进制文件（会返回乱码）。"
+                "这里的 uploads/、uploads_raw/ 都是当前工作区内的子目录，"
+                "不是根目录 /uploads。找不到对应文件时如实说明，不假装已经读取。\n"
                 "沙箱有空闲超时，超时后工作区会被清空重建，因此此前轮次生成的"
                 "文件（如 PPTX、文档、表格、图片等）可能不在当前工作区中。"
                 "当用户询问、继续修改或指代此前生成的文件而工作区找不到时，"
@@ -409,8 +418,12 @@ class AgentRegistry:
 
 用户本轮上传文件的解析内容会直接附在用户问题中，
 通常位于【用户上传文件解析内容】部分，请直接阅读使用。
-若提示解析失败、超时或内容不完整，应如实说明，
-不得假装已经读取缺失内容或获得完整原文件。
+完整解析文本同时保存在工作区 uploads/ 下（文件名：原文件名+原扩展名.md）；
+原件（若保留；音频除外）保存在 uploads_raw/ 下。仅在旧版 .doc/.xls、需要原始数据，
+或解析副本显示失败时，才读取原件：.doc/.xls 用 ReadDoc/ReadXls，
+.docx/.xlsx 用 bash + python-docx/openpyxl；不要用 Read 工具读二进制文件。
+若提示解析失败、超时或内容不完整，应先尝试读取原件兜底；
+原件也读不到时如实说明，不得假装已经读取缺失内容或获得完整原文件。
 
 # 文件输出与修改
 

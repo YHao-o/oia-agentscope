@@ -176,7 +176,7 @@ class UploadFileDAO:
         async with self.pool.acquire() as conn:
             async with conn.cursor(aiomysql.DictCursor) as cur:
                 await cur.execute(
-                    "SELECT filename, parsed_content, message_id "
+                    "SELECT id, filename, parsed_content, message_id "
                     "FROM upload_files "
                     "WHERE session_id = %s " + _OWNER_SCOPE +
                     "AND parsed_content IS NOT NULL AND parsed_content != '' "
