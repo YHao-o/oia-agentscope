@@ -378,14 +378,15 @@ class AgentRegistry:
                 f"本会话上传文件有两个位置：\n"
                 f"- {uploads_dir}/：解析后的 Markdown 文本副本，文件名为"
                 "「原文件名+原扩展名.md」（例：报告.pdf → uploads/报告.pdf.md）；\n"
-                f"- {uploads_raw_dir}/：原始文件本体（若保留；音频不保留），"
-                "文件名与扩展名保持原样。\n"
-                "优先读 uploads/ 下的 .md 副本。只有以下情况才读 uploads_raw/ 原件："
-                "① .doc / .xls 旧格式（用 ReadDoc / ReadXls 工具）；"
-                "② 需要原始表格数值、公式或文档结构；"
-                "③ .md 内容显示解析失败。.docx / .xlsx 原件可在 bash 中用 "
-                "python-docx / openpyxl 读取。"
-                "禁止用 Read 工具直接读二进制文件（会返回乱码）。"
+                f"- {uploads_raw_dir}/：原始文件本体的按需缓存，"
+                "文件名与扩展名保持原样。沙箱重建后该目录默认是空的——"
+                "原件不会自动回填，不要因为这里暂时没有文件就告诉用户文件不存在。\n"
+                "优先读 uploads/ 下的 .md 副本。确需原件时，先调用 "
+                "RestoreUploadOriginal 恢复（参数传原文件名，如 方案.doc），"
+                "恢复后再读取：① .doc / .xls 用 ReadDoc / ReadXls；"
+                "② 需要原始表格数值、公式或文档结构，或 .md 显示解析失败时，"
+                ".docx / .xlsx 用 bash + python-docx / openpyxl。"
+                "音频不保留原件。禁止用 Read 工具直接读二进制文件（会返回乱码）。"
                 "这里的 uploads/、uploads_raw/ 都是当前工作区内的子目录，"
                 "不是根目录 /uploads。找不到对应文件时如实说明，不假装已经读取。\n"
                 "沙箱有空闲超时，超时后工作区会被清空重建，因此此前轮次生成的"
@@ -419,10 +420,11 @@ class AgentRegistry:
 用户本轮上传文件的解析内容会直接附在用户问题中，
 通常位于【用户上传文件解析内容】部分，请直接阅读使用。
 完整解析文本同时保存在工作区 uploads/ 下（文件名：原文件名+原扩展名.md）；
-原件（若保留；音频除外）保存在 uploads_raw/ 下。仅在旧版 .doc/.xls、需要原始数据，
-或解析副本显示失败时，才读取原件：.doc/.xls 用 ReadDoc/ReadXls，
+原件按需恢复：需要原件时先调用 RestoreUploadOriginal（参数为原文件名），
+再读取 uploads_raw/ 下的文件——旧版 .doc/.xls 用 ReadDoc/ReadXls，
 .docx/.xlsx 用 bash + python-docx/openpyxl；不要用 Read 工具读二进制文件。
-若提示解析失败、超时或内容不完整，应先尝试读取原件兜底；
+沙箱重建后 uploads_raw/ 为空是正常现象，不得据此声称文件不存在。
+若提示解析失败、超时或内容不完整，应先调用 RestoreUploadOriginal 恢复并读取原件兜底；
 原件也读不到时如实说明，不得假装已经读取缺失内容或获得完整原文件。
 
 # 文件输出与修改

@@ -1,7 +1,8 @@
-"""上传原件读取工具：.doc（antiword）与 .xls（xlrd）。
+"""上传原件工具：.doc（antiword）/.xls（xlrd）读取 + 原件按需恢复。
 
-只允许读取沙箱工作区 ``uploads_raw/`` 下的上传原件。.docx/.xlsx 已由
-MinerU 解析成 ``uploads/`` 下的 Markdown，无需本工具。
+沙箱重建后 ``uploads_raw/`` 默认不回填，模型需要原件时先调用
+RestoreUploadOriginal 从后端持久化目录恢复单个文件，再读取。
+.docx/.xlsx 已由 MinerU 解析成 ``uploads/`` 下的 Markdown，通常无需原件。
 """
 import logging
 import shlex
@@ -9,6 +10,7 @@ import shlex
 from agentscope.message import TextBlock
 from agentscope.tool import FunctionTool, ToolChunk
 
+from app.services.upload_context_provider import _sandbox_safe_name
 from app.utils.event_serialization import sanitize_text
 
 logger = logging.getLogger(__name__)
@@ -75,8 +77,12 @@ def _resolve_upload_path(adapter, file_path: str) -> str:
     return f"{workdir}/{rel}"
 
 
-def create_upload_reader_tools(adapter) -> list:
-    """创建 ReadDoc / ReadXls 两个 FunctionTool（闭包绑定当前沙箱）。"""
+def create_upload_reader_tools(adapter, restore_fn=None) -> list:
+    """创建 ReadDoc / ReadXls 两个 FunctionTool（闭包绑定当前沙箱）。
+
+    restore_fn：可选异步恢复函数；原件缺失时先自动恢复再读取，
+    避免模型直接读 ReadDoc/ReadXls 时因 uploads_raw/ 为空而报找不到文件。
+    """
 
     async def read_doc(file_path: str) -> ToolChunk:
         """读取 .doc（Word 97-2003）上传原件的文本内容。
@@ -93,6 +99,16 @@ def create_upload_reader_tools(adapter) -> list:
             return _text_chunk(f"读取失败：{exc}")
 
         quoted = shlex.quote(abs_path)
+        if restore_fn is not None:
+            probe = await adapter.bash(f"test -f {quoted}")
+            if probe.get("exit_code") != 0:
+                try:
+                    await restore_fn(abs_path.rsplit("/", 1)[-1])
+                except ValueError as exc:
+                    return _text_chunk(f"读取失败：{exc}")
+                except Exception:
+                    logger.warning("[upload_reader] 自动恢复 .doc 原件失败", exc_info=True)
+                    return _text_chunk("读取失败：原件恢复异常，请稍后重试。")
         result = await adapter.bash(f"antiword -m UTF-8.txt {quoted}")
         if result["exit_code"] != 0:
             # 兼容未安装 UTF-8 映射文件的镜像
@@ -126,6 +142,17 @@ def create_upload_reader_tools(adapter) -> list:
         except ValueError as exc:
             return _text_chunk(f"读取失败：{exc}")
 
+        if restore_fn is not None:
+            probe = await adapter.bash(f"test -f {shlex.quote(abs_path)}")
+            if probe.get("exit_code") != 0:
+                try:
+                    await restore_fn(abs_path.rsplit("/", 1)[-1])
+                except ValueError as exc:
+                    return _text_chunk(f"读取失败：{exc}")
+                except Exception:
+                    logger.warning("[upload_reader] 自动恢复 .xls 原件失败", exc_info=True)
+                    return _text_chunk("读取失败：原件恢复异常，请稍后重试。")
+
         try:
             await adapter.write(_XLS_SCRIPT_PATH, _XLS_SCRIPT)
         except Exception:
@@ -149,3 +176,129 @@ def create_upload_reader_tools(adapter) -> list:
         FunctionTool(read_doc, name="ReadDoc", is_read_only=True),
         FunctionTool(read_xls, name="ReadXls", is_read_only=True),
     ]
+
+
+async def restore_upload_original_to_workspace(
+    adapter, session_id: str, upload_file_dao, filename: str,
+) -> tuple[str, int, bool]:
+    """按需把单个上传原件恢复到沙箱 uploads_raw/。
+
+    返回 (相对路径, 字节数, 是否本次新恢复)。找不到记录、原件未保留或
+    写入失败时抛 ValueError（消息可直接展示给模型）。
+    """
+    if upload_file_dao is None or not session_id:
+        raise ValueError("当前会话不支持原件恢复。")
+    raw = (filename or "").replace("\\", "/").strip()
+    workdir = adapter.workdir.rstrip("/")
+    if raw.startswith(workdir + "/"):
+        raw = raw[len(workdir) + 1:]
+    while raw.startswith("./"):
+        raw = raw[2:]
+    if raw.startswith("uploads_raw/"):
+        raw = raw[len("uploads_raw/"):]
+    elif raw.startswith("uploads/"):
+        # 兼容模型误传解析副本路径 uploads/报告.pdf.md
+        raw = raw[len("uploads/"):]
+        if raw.lower().endswith(".md"):
+            raw = raw[:-3]
+    if not raw or "/" in raw:
+        raise ValueError("请提供上传时的原文件名（如 方案.doc）。")
+    name = _sandbox_safe_name(raw)
+
+    try:
+        rows = await upload_file_dao.load_all_parsed(session_id)
+    except Exception as exc:
+        logger.warning("[upload_reader] 查询上传记录失败", exc_info=True)
+        raise ValueError("查询上传记录异常，请稍后重试。") from exc
+
+    matches = [
+        r for r in rows
+        if _sandbox_safe_name(r.get("filename", "")) == name
+    ]
+    if not matches:
+        available = sorted({
+            r.get("filename", "") for r in rows if r.get("filename")
+        })[:20]
+        hint = "、".join(available) if available else "（无）"
+        raise ValueError(
+            f"未找到上传原件：{raw}。当前会话可用的上传文件：{hint}。"
+            f"解析文本可优先读取 uploads/ 下同名 .md 副本。"
+        )
+
+    row = matches[-1]
+    rel = f"uploads_raw/{name}"
+
+    # 已存在则跳过全量传输：restore_file_if_missing 的 exists 分支仍会先把
+    # 整个原件写成临时文件再丢弃，大文件白传一遍。签名检查异常时按不存在
+    # 处理，由 restore_file_if_missing 的原子逻辑兜底（已存在返回 exists）。
+    try:
+        sig = await adapter.file_signature(rel)
+    except Exception:
+        sig = None
+    if sig is not None:
+        return rel, int(sig[1]), False
+
+    from app.services.upload_original_store import load_original
+
+    data = await load_original(session_id, row.get("id"), row.get("filename", ""))
+    if not data:
+        raise ValueError(
+            "该文件原件未保留（音频不保留原件）。请基于 uploads/ 下的"
+            "解析文本回答，并如实说明原件不可用。"
+        )
+
+    try:
+        restored, _signature = await adapter.restore_file_if_missing(rel, data)
+    except ValueError as exc:
+        raise ValueError(f"原件写入沙箱失败：{exc}") from exc
+    return rel, len(data), restored
+
+
+def create_restore_upload_original_tool(
+    adapter, session_id: str, upload_file_dao,
+):
+    """创建 RestoreUploadOriginal 工具（闭包绑定当前会话与沙箱）。
+
+    沙箱重建后不再全量回填 uploads_raw/，模型需要原件时调用本工具，
+    从后端持久化目录按需恢复一个文件，避免大文件拖慢整轮恢复。
+    """
+    if upload_file_dao is None or not session_id:
+        return None
+
+    async def restore_upload_original(filename: str) -> ToolChunk:
+        """把当前会话某个上传文件的原始二进制恢复到工作区 uploads_raw/。
+
+        沙箱重建后原件不会自动回填。需要读取原件（.doc/.xls、原始表格数值/
+        公式，或解析文本明显失败）时，先调用本工具恢复，再读取。
+        不要因为 uploads_raw/ 下暂时没有文件就告诉用户文件不存在。
+
+        Args:
+            filename: 上传时的原文件名，例如 "方案.doc"；也接受
+                "uploads_raw/方案.doc" 或完整工作区路径。
+        """
+        try:
+            rel, size, restored = await restore_upload_original_to_workspace(
+                adapter, session_id, upload_file_dao, filename
+            )
+        except ValueError as exc:
+            return _text_chunk(f"恢复失败：{exc}")
+        except Exception:
+            logger.warning(
+                "[upload_reader] 恢复原件失败 filename=%s", filename, exc_info=True
+            )
+            return _text_chunk("恢复失败：原件写入沙箱异常，请稍后重试。")
+
+        if not restored:
+            return _text_chunk(f"原件已在工作区：{rel}，可以直接读取。")
+        return _text_chunk(
+            f"已恢复原件到 {rel}（{size} 字节）。"
+            "现在可读取：.doc 用 ReadDoc，.xls 用 ReadXls，"
+            ".docx/.xlsx 用 bash + python-docx/openpyxl；"
+            "不要用 Read 工具直接读二进制文件。"
+        )
+
+    return FunctionTool(
+        restore_upload_original,
+        name="RestoreUploadOriginal",
+        is_read_only=False,
+    )

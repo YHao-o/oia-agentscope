@@ -120,7 +120,11 @@ async def assemble_workspace_components(
     )
     from agentscope.tool import FunctionTool
     from tools.md_export_tools import create_md_export_tools
-    from tools.upload_reader_tools import create_upload_reader_tools
+    from tools.upload_reader_tools import (
+        create_restore_upload_original_tool,
+        create_upload_reader_tools,
+        restore_upload_original_to_workspace,
+    )
     from tools.policy_qa_tools import create_policy_qa_tool
     from tools.feedback_tools import create_feedback_tool
 
@@ -184,10 +188,27 @@ async def assemble_workspace_components(
             await checkpoint.run(_sandbox_write_file, rel_path, data)
 
     md_tools = create_md_export_tools(_sandbox_read_file, write_export)
+    upload_file_dao = getattr(session_service, "upload_file_dao", None)
+
+    async def _restore_upload_original(filename: str):
+        return await restore_upload_original_to_workspace(
+            adapter, session_id_safe, upload_file_dao, filename
+        )
+
+    upload_tools = create_upload_reader_tools(
+        adapter, _restore_upload_original if upload_file_dao else None
+    )
+    restore_upload_tool = create_restore_upload_original_tool(
+        adapter,
+        session_id_safe,
+        upload_file_dao,
+    )
+    if restore_upload_tool is not None:
+        upload_tools.append(restore_upload_tool)
     all_tools = (
         create_opensandbox_tools(adapter, checkpoint) + _chart_tools
         + [policy_qa_tool, feedback_tool] + md_tools
-        + create_upload_reader_tools(adapter)
+        + upload_tools
     )
     if session_service is not None and user_id and session_id_safe:
         from app.services.historical_file_service import HistoricalFileService

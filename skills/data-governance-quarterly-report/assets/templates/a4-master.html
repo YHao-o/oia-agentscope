@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>《数据治理动态》【填写：年份】年第【填写：期号】期 · A4 五页</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  @page { size: A4; margin: 0; }
+  body {
+    background: #EEF0F3;
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 32px 0 48px;
+    -webkit-font-smoothing: antialiased;
+    color: #2B2B2B;
+  }
+  .hint {
+    max-width: 794px; margin: 0 auto 18px; font-size: 12px; color: #6B7280;
+    line-height: 1.8; padding: 0 4px;
+  }
+  .hint b { color: #1B3A5C; font-weight: 500; }
+
+  .page {
+    width: 794px; height: 1123px; background: #fff; margin: 0 auto 28px;
+    padding: 64px 78px 52px; position: relative;
+    box-shadow: 0 1px 3px rgba(0,0,0,.10), 0 0 0 1px #E5E7EB;
+    display: flex; flex-direction: column;
+  }
+
+  /* ---------- 页眉 ---------- */
+  .runhead {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding-bottom: 9px; border-bottom: 1.5px solid #1B3A5C;
+  }
+  .runhead .l { font-size: 10.5px; color: #1B3A5C; letter-spacing: 1.2px; }
+  .runhead .l b { font-weight: 500; letter-spacing: .5px; }
+  .runhead .r { font-size: 10px; color: #9AA5B1; letter-spacing: 1px; }
+
+  .kicker {
+    display: flex; align-items: baseline; gap: 10px;
+    margin: 26px 0 4px;
+  }
+  .kicker .num {
+    font-family: "Consolas", monospace; font-size: 9.5px; color: #B03A2E;
+    letter-spacing: 2px; border: 1px solid #E7C7C2; padding: 2px 6px;
+  }
+  .kicker h1 {
+    font-family: "Songti SC", "SimSun", serif; font-size: 27px; font-weight: 700;
+    color: #1B3A5C; letter-spacing: 2px;
+  }
+  .kicker .sub { font-size: 10px; color: #9AA5B1; margin-left: auto; letter-spacing: .5px; }
+  .deck {
+    font-size: 11.5px; color: #6B7280; line-height: 1.85; margin-top: 10px;
+    padding-bottom: 18px; border-bottom: 1px solid #E5E7EB;
+  }
+
+  /* ---------- 三分条 ---------- */
+  .stories { flex: 1; display: flex; flex-direction: column; }
+  .story {
+    flex: 1; display: flex; flex-direction: column; justify-content: center;
+    padding: 13px 0 13px 16px; border-bottom: 1px solid #EDEFF2; position: relative;
+  }
+  .story:last-child { border-bottom: none; }
+  .story::before {
+    content: ""; position: absolute; left: 0; top: 16px; bottom: 16px;
+    width: 2px; background: #C9D2DC;
+  }
+  .story.future::before { background: #B03A2E; }
+  .story.issued::before { background: #1B3A5C; }
+  .story.draft::before  { background: #8A94A0; }
+
+  .story-top { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+  .story-top .no {
+    font-family: "Consolas", monospace; font-size: 11px; color: #fff;
+    background: #1B3A5C; padding: 1px 5px; letter-spacing: .5px;
+  }
+  .story.future .story-top .no { background: #B03A2E; }
+  .story.draft  .story-top .no { background: #8A94A0; }
+  .story-top .col { font-size: 9.5px; color: #8A94A0; letter-spacing: 1.2px; }
+  .story-top .sig {
+    margin-left: auto; font-size: 9px; letter-spacing: .5px;
+    padding: 2px 6px; background: #F4F5F7; color: #6B7280;
+  }
+  .story.future .sig { background: #FBEAE8; color: #B03A2E; }
+  .story.issued .sig { background: #EAF0F6; color: #1B3A5C; }
+
+  .story h2 {
+    font-family: "Songti SC", "SimSun", serif; font-size: 20px; font-weight: 700;
+    color: #1B2A3A; line-height: 1.42; letter-spacing: .6px; margin-bottom: 8px;
+  }
+  .story p {
+    font-family: "Songti SC", "SimSun", serif; font-size: 12px; line-height: 1.95;
+    color: #444; text-align: justify; letter-spacing: .2px;
+  }
+  .story p .ld {
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-weight: 500; color: #1B3A5C;
+  }
+  .story .scope {
+    margin-top: 9px; font-size: 10px; color: #5B6672;
+    display: flex; gap: 8px; align-items: baseline;
+    background: #F7F8FA; border-left: 2px solid #D5DEE7; padding: 5px 9px;
+  }
+  .story .scope b { color: #1B3A5C; font-weight: 500; flex: none; }
+  .story .src {
+    margin-top: 6px; font-size: 9px; color: #A3ADB8; letter-spacing: .3px;
+  }
+
+  .runfoot {
+    display: flex; justify-content: space-between; align-items: baseline;
+    border-top: 1px solid #E5E7EB; padding-top: 9px; margin-top: auto;
+    font-size: 9px; color: #A3ADB8; letter-spacing: .5px;
+  }
+  .pageno { font-family: "Consolas", monospace; font-size: 10px; color: #1B3A5C; }
+
+  /* ---------- P2 主次混排 ---------- */
+  .lead-grid { display: grid; grid-template-columns: 1fr 196px; gap: 26px; margin-top: 22px; }
+  .lead .pre {
+    font-size: 13px; color: #5B6672; letter-spacing: .6px; margin-top: 12px; line-height: 1.6;
+  }
+  .lead h2 {
+    font-family: "Songti SC", "SimSun", serif; font-size: 27px; font-weight: 700;
+    color: #1B2A3A; line-height: 1.42; letter-spacing: 1px; margin: 4px 0 10px;
+  }
+  .lead .sub2 {
+    font-size: 12.5px; color: #4A7C8C; letter-spacing: .3px; line-height: 1.75;
+    padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid #EDEFF2;
+  }
+  .lead p {
+    font-family: "Songti SC", "SimSun", serif; font-size: 12.5px; line-height: 2;
+    color: #444; text-align: justify; margin-bottom: 10px;
+  }
+  .lead p .ld {
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-weight: 500; color: #1B3A5C;
+  }
+  .sidebox { background: #1B3A5C; color: #fff; padding: 16px 15px; height: fit-content; }
+  .sidebox .t {
+    font-size: 9px; letter-spacing: 2px; color: #8FA9C2; padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255,255,255,.18); margin-bottom: 10px;
+  }
+  .sidebox dl { margin: 0; }
+  .sidebox dt { font-size: 10px; color: #B9CBDB; letter-spacing: .5px; margin-top: 9px; }
+  .sidebox dd { font-size: 11.5px; color: #fff; line-height: 1.6; margin-top: 1px; }
+
+  .sect {
+    display: flex; align-items: baseline; gap: 10px;
+    margin: 26px 0 4px; padding-top: 14px; border-top: 1px solid #E5E7EB;
+  }
+  .sect .t { font-size: 10px; color: #1B3A5C; letter-spacing: 2px; }
+  .sect .n { font-family: "Consolas", monospace; font-size: 9.5px; color: #A3ADB8; }
+
+  .brief {
+    padding: 2px 0 2px 13px; position: relative; margin-top: 4px;
+  }
+  .brief::before {
+    content: ""; position: absolute; left: 0; top: 4px; bottom: 4px;
+    width: 2px; background: #B03A2E;
+  }
+  .brief .tag { font-size: 9px; color: #8A94A0; letter-spacing: 1.2px; }
+  .brief h3 {
+    font-family: "Songti SC", "SimSun", serif; font-size: 16.5px; font-weight: 700;
+    color: #1B2A3A; line-height: 1.45; margin: 4px 0 6px;
+  }
+  .brief p {
+    font-family: "Songti SC", "SimSun", serif; font-size: 11.5px; line-height: 1.9;
+    color: #4B5563; text-align: justify;
+  }
+  .brief .src { font-size: 8.5px; color: #A3ADB8; margin-top: 5px; }
+
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; flex: 1; margin-top: 16px; padding-bottom: 2px; }
+  .mini { padding-left: 11px; position: relative; display: flex; flex-direction: column; }
+  .mini::before {
+    content: ""; position: absolute; left: 0; top: 2px; bottom: 2px;
+    width: 2px; background: #D5DEE7;
+  }
+  .mini .tag { font-size: 8.5px; color: #8A94A0; letter-spacing: 1px; }
+  .mini h3 {
+    font-family: "Songti SC", "SimSun", serif; font-size: 14px; font-weight: 700;
+    color: #1B2A3A; line-height: 1.5; margin: 5px 0 7px;
+  }
+  .mini p {
+    font-family: "Songti SC", "SimSun", serif; font-size: 11px; line-height: 1.9;
+    color: #4B5563; text-align: justify;
+  }
+  .mini .src { font-size: 8.5px; color: #A3ADB8; margin-top: auto; padding-top: 8px; }
+
+  .nums { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid #E5E7EB; margin-top: 14px; }
+  .nums div { padding: 12px 0 2px; }
+  .nums div + div { padding-left: 18px; border-left: 1px solid #EDEFF2; }
+  .nums b {
+    display: block; font-family: "Consolas", monospace; font-size: 22px;
+    color: #1B3A5C; letter-spacing: .5px; line-height: 1.2;
+  }
+  .nums span { font-size: 9.5px; color: #8A94A0; letter-spacing: .8px; }
+
+  @media print {
+    body { background: #fff; padding: 0; }
+    .hint { display: none; }
+    .page { margin: 0; box-shadow: none; page-break-after: always; }
+    .page:last-child { page-break-after: auto; }
+  }
+.src a,.deck a,.lead a{color:inherit;text-underline-offset:2px}.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;list-style:none}.flow li{background:#EAF0F6;color:#1B3A5C;padding:9px 8px;font-size:11px;text-align:center;line-height:1.5}.page .stories+.sect{margin-top:10px}.page .brief .src,.story .src{color:#647486}@media print{.page{width:210mm;height:296.8mm;print-color-adjust:exact;-webkit-print-color-adjust:exact}}.page{padding:49px 68px 42px}.story{padding-block:10px}.story p,.lead p{font-size:13.5px;line-height:1.85}.story .src,.brief .src,.mini .src{font-size:10px}.brief p,.mini p{font-size:12px;line-height:1.8}.sect{margin-top:17px}.lead-grid{margin-top:14px}.external .stories{flex:1}.external .story{min-height:155px}.external .trio{flex:0;gap:13px;padding-bottom:30px}.external .mini{padding-bottom:8px}.external .mini .src{margin-top:8px}.poster .kicker{margin-top:20px}.poster-sub{font-size:14px;color:#4A7C8C;margin:4px 0 11px}.poster-abstract{background:#EAF0F6;padding:11px 14px;border-left:3px solid #1B3A5C;margin-bottom:10px}.poster-abstract b{color:#1B3A5C;font-size:12px}.poster-abstract p,.poster-card p,.poster-card li,.poster table{font-size:13px;line-height:1.75}.poster-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}.poster-card{padding:13px 14px;border:1px solid #D5DEE7;margin-bottom:10px;min-width:0}.poster-card h2{font:700 15px/1.4 "Microsoft YaHei",sans-serif;color:#1B3A5C;border-bottom:1px solid #D5DEE7;padding-bottom:5px;margin-bottom:6px}.poster-card p+p{margin-top:5px}.poster-card ul:not(.flow){padding-left:17px}.poster-card li+li{margin-top:3px}.poster table{width:100%;border-collapse:collapse}.poster th,.poster td{padding:5px 7px;text-align:left;vertical-align:top;border-bottom:1px solid #D5DEE7}.poster th{background:#EAF0F6;color:#1B3A5C}.poster .flow li{margin:0}.poster-source{font-size:10px;color:#536476;margin-bottom:10px}.poster-source a{color:inherit}
+  /* ===== 图标与装饰 ===== */
+  .ic { width: 15px; height: 15px; flex: none; vertical-align: -3px; }
+  .kicker .ic { width: 24px; height: 24px; color: #1B3A5C; stroke-width: 1.4; }
+  .story-top .ic { width: 16px; height: 16px; color: #1B3A5C; }
+  .story.future .story-top .ic { color: #B03A2E; }
+  .story.draft .story-top .ic { color: #8A94A0; }
+  .stamp { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px;
+           border:1px solid #E7C7C2; border-radius:50%; color:#B03A2E; background:#FFF9F8; flex:none; }
+  .stamp .ic { width:14px; height:14px; }
+  .partmark { position:absolute; right:68px; top:22px; display:flex; align-items:center; gap:6px;
+              font-size:9px; letter-spacing:2px; color:#9AA5B1; }
+  .partmark .ic { width:13px; height:13px; }
+  .deco { position:absolute; pointer-events:none; opacity:.5; }
+  .deco-net { width:104px; height:72px; right:74px; bottom:64px; color:#C9D7E4; }
+  .deco-grid { width:70px; height:70px; right:72px; top:150px; color:#E4EAF0; opacity:.55; }
+  .sidebox .deco-net { position:absolute; right:8px; bottom:6px; opacity:.22; color:#fff; }
+  .sidebox { position:relative; overflow:hidden; }
+  .poster-abstract b, .poster-card h2 { display:flex; align-items:center; gap:6px; }
+  .poster-abstract b .ic, .poster-card h2 .ic { width:14px; height:14px; }
+  .flow-ic { display:flex; align-items:center; justify-content:center; gap:6px; }
+  .flow-ic .ic { width:13px; height:13px; }
+  .sect .t { display:inline-flex; align-items:center; gap:7px; }
+  .sect .t .ic { width:13px; height:13px; color:#B03A2E; }
+  .iconrow { display:flex; gap:6px; align-items:center; }
+  .mini .tag { display:flex; align-items:center; gap:5px; }
+  .mini .tag .ic { width:12px; height:12px; color:#8A94A0; }
+  /* ===== 编者按 ===== */
+  .editorial { position:relative; background:#F4F7FA; border-left:3px solid #B03A2E;
+               padding:8px 11px 8px 13px; margin:5px 0 8px; }
+  .editorial .eh { display:flex; align-items:center; gap:6px; font-size:9px; font-weight:600;
+                   letter-spacing:2px; color:#B03A2E; margin-bottom:3px; }
+  .editorial .eh .ic { width:12px; height:12px; }
+  .editorial p { font-family:"Songti SC","SimSun",serif; font-size:11.5px; line-height:1.78;
+                 color:#35414D; text-align:justify; }
+  .editorial.compact p { font-size:11px; line-height:1.72; }
+  .story .editorial { margin:6px 0 0; }
+  .story p + .editorial { margin-top:5px; }
+  .lead .editorial { margin:10px 0 2px; }
+  /* ===== 母版占位符 ===== */
+  .ph { background:#FFF8E9; border-bottom:1px dashed #C99A3E; color:#8A621C; padding:0 2px; }
+  @media print { .ph { background:transparent; border-bottom:1px dashed #C99A3E; } }
+  .ednote { max-width:794px; margin:0 auto 14px; padding:12px 16px; background:#fff;
+            border:1px solid #E5E7EB; border-left:3px solid #1B3A5C;
+            font-size:12px; line-height:1.75; color:#4B5563; }
+  .ednote b { color:#1B3A5C; }
+  .ednote code { background:#F4F5F7; padding:0 3px; font-size:11px; }
+  @media print { .ednote { display:none; } }
+
+
+  /* ===== 母版编辑态（屏幕可见，打印隐藏） ===== */
+  .editable { background:#FFF8E9; border-bottom:1px dashed #C99A3E; cursor:text; }
+  .editable:hover { outline:1px dashed #C99A3E; outline-offset:2px; }
+  [contenteditable]:focus { outline:1px solid #B03A2E; outline-offset:2px; background:#FFF3DC; }
+  @media print { .editable { background:transparent; border-bottom:1px dashed #C99A3E; }
+                 .editable:hover,[contenteditable]:focus { outline:none; } }
+  .ednote { max-width:794px; margin:0 auto 16px; padding:14px 18px; background:#fff;
+            border:1px solid #E5E7EB; border-left:3px solid #1B3A5C;
+            font-size:12px; line-height:1.8; color:#4B5563; }
+  .ednote b { color:#1B3A5C; }
+  .ednote code { background:#F4F5F7; padding:0 3px; font-size:11px; }
+  @media print { .ednote { display:none; } }
+
+</style>
+</head>
+<body>
+<div class="ednote"><b>季报母版使用说明</b>（打印时本框自动隐藏）<br>
+1. <b>直接在浏览器里改</b>：双击打开本文件，点击任意浅黄色区域即可输入文字；改完后按 Ctrl/Cmd + A 全选、Ctrl/Cmd + C 复制，粘贴回文本编辑器保存，或直接 Ctrl/Cmd + P 打印成 PDF。<br>
+2. <b>用编辑器改</b>：用记事本、VS Code 等打开源文件，搜索 <code>【填写：</code> 逐项替换为正式内容，删除或保留原有 HTML 标签均可。<br>
+3. <b>增减条目</b>：复制一整段 <code>&lt;article class="story"&gt;…&lt;/article&gt;</code> 或 <code>&lt;section class="poster-card"&gt;…&lt;/section&gt;</code> 即可新增；删除整段即可减少。三条主动态、三张小卡片为当前版式上限，超过须压缩文字。<br>
+4. <b>换季度</b>：替换页眉期号、PART 标记下的栏目名、P2—P4 专题标题与页面页码；专题内容可按当季主题整体替换。<br>
+5. <b>打印</b>：A4、边距「无」、勾选「背景图形」；打印前确认所有浅黄色占位文字均已替换。</div>
+<div class="page">
+<div class="partmark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg><span>PART 01</span></div>
+<div class="runhead"><div class="l">数据治理动态　<b>【填写：年份】 年第 【填写：期号】 期</b></div><div class="r">管理动态</div></div>
+<div class="kicker"><span class="num">01</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg><h1><span class="editable" contenteditable="true">管理动态</span></h1></div>
+<p class="deck"><span class="editable" contenteditable="true">【填写：本季总体判断，1—2 句】</span></p><div class="stories"><article class="story issued"><div class="story-top"><span class="stamp"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg></span><span class="no">01</span><span class="col"><span class="editable" contenteditable="true">【填写：栏目/事项类型】</span></span><span class="sig"><span class="editable" contenteditable="true">【填写：状态标记，可留空】</span></span></div>
+<h2><span class="editable" contenteditable="true">【填写：一句结论式标题】</span></h2><p><span class="editable" contenteditable="true">【填写：导语，含发布主体与关键时间】</span></p><p><span class="editable" contenteditable="true">【填写：要点展开，可删除本段】</span></p><!-- ED:START -->
+<div class="editorial"><div class="eh">编者按</div><p><span class="editable" contenteditable="true">【填写：本条判断与关注方向，公文式书面语】</span></p></div>
+<!-- ED:END -->
+<div class="scope"><b>适用对象</b><span class="editable" contenteditable="true">【填写：适用范围或当前状态】</span></div><div class="src"><span class="editable" contenteditable="true">【填写：来源标注 · 发布日期 · 原文链接】</span></div></article><article class="story issued"><div class="story-top"><span class="no">02</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 5v10l-8 5-8-5V7z"/><path d="M12 7v10M8.5 9.5h7M8.5 14.5h7"/></svg><span class="col"><span class="editable" contenteditable="true">【填写：栏目/事项类型】</span></span><span class="sig"><span class="editable" contenteditable="true">【填写：状态标记，可留空】</span></span></div>
+<h2><span class="editable" contenteditable="true">【填写：一句结论式标题】</span></h2><p><span class="editable" contenteditable="true">【填写：导语，含发布主体与关键时间】</span></p><p><span class="editable" contenteditable="true">【填写：要点展开，可删除本段】</span></p><!-- ED:START -->
+<div class="editorial"><div class="eh">编者按</div><p><span class="editable" contenteditable="true">【填写：本条判断与关注方向，公文式书面语】</span></p></div>
+<!-- ED:END -->
+<div class="scope"><b>适用对象</b><span class="editable" contenteditable="true">【填写：适用范围或当前状态】</span></div><div class="src"><span class="editable" contenteditable="true">【填写：来源标注 · 发布日期 · 原文链接】</span></div></article><article class="story issued"><div class="story-top"><span class="no">03</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="col"><span class="editable" contenteditable="true">【填写：栏目/事项类型】</span></span><span class="sig"><span class="editable" contenteditable="true">【填写：状态标记，可留空】</span></span></div>
+<h2><span class="editable" contenteditable="true">【填写：一句结论式标题】</span></h2><p><span class="editable" contenteditable="true">【填写：导语，含发布主体与关键时间】</span></p><p><span class="editable" contenteditable="true">【填写：要点展开，可删除本段】</span></p><!-- ED:START -->
+<div class="editorial"><div class="eh">编者按</div><p><span class="editable" contenteditable="true">【填写：本条判断与关注方向，公文式书面语】</span></p></div>
+<!-- ED:END -->
+<div class="scope"><b>适用对象</b><span class="editable" contenteditable="true">【填写：适用范围或当前状态】</span></div><div class="src"><span class="editable" contenteditable="true">【填写：来源标注 · 发布日期 · 原文链接】</span></div></article></div>
+<div class="runfoot"><span>中央国债登记结算有限责任公司 · 数据与标准部</span><span class="pageno">— 1 —</span></div>
+</div>
+<div class="page">
+<div class="partmark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 017 3h13v16H7a3 3 0 00-3 3z"/><path d="M4 5.5V22"/><path d="M9 8h7M9 12h5"/></svg><span>PART 02</span></div>
+<div class="runhead"><div class="l">数据治理动态　<b>【填写：年份】 年第 【填写：期号】 期</b></div><div class="r">本季度主要关注问题 · 专题研究</div></div>
+<div class="kicker"><span class="num">专题</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 017 3h13v16H7a3 3 0 00-3 3z"/><path d="M4 5.5V22"/><path d="M9 8h7M9 12h5"/></svg><h1><span class="editable" contenteditable="true">【填写：本季专题主题】</span></h1></div>
+<div class="lead-grid"><div class="lead">
+<div class="kicker" style="margin:14px 0 0;"><span class="num">专题</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8 10.5h5M10.5 8v5"/></svg><span class="sub" style="margin-left:0;"><span class="editable" contenteditable="true">【填写：主题 · 日期】</span></span></div>
+<p class="pre"><span class="editable" contenteditable="true">【填写：发布主体】</span></p><h2><span class="editable" contenteditable="true">【填写：文件全称，可手动换行】</span></h2><div class="sub2"><span class="editable" contenteditable="true">【填写：副题/关键数字】</span></div>
+<p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p><p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p><p>来源：<span class="editable" contenteditable="true">【填写：来源标注 · 发布日期 · 原文链接】</span></p>
+<!-- ED:START -->
+<div class="editorial"><div class="eh">编者按</div><p><span class="editable" contenteditable="true">【填写：本季专题的判断、与公司定位的关系、一条可执行的关注方向】</span></p></div>
+<!-- ED:END -->
+
+</div><aside class="sidebox"><div class="t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg> 要点</div><dl><dt><span class="editable" contenteditable="true">【填写：字段名】</span></dt><dd><span class="editable" contenteditable="true">【填写：字段值】</span></dd><dt><span class="editable" contenteditable="true">【填写：字段名】</span></dt><dd><span class="editable" contenteditable="true">【填写：字段值】</span></dd><dt><span class="editable" contenteditable="true">【填写：字段名】</span></dt><dd><span class="editable" contenteditable="true">【填写：字段值】</span></dd><dt><span class="editable" contenteditable="true">【填写：字段名】</span></dt><dd><span class="editable" contenteditable="true">【填写：字段值】</span></dd></dl></aside></div>
+<div class="sect"><span class="t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 11l10-4M7 13l10 4"/></svg>办理流程示意</span></div><ol class="flow"><li><span class="editable" contenteditable="true">【填写：要点】</span></li><li><span class="editable" contenteditable="true">【填写：要点】</span></li><li><span class="editable" contenteditable="true">【填写：要点】</span></li><li><span class="editable" contenteditable="true">【填写：要点】</span></li></ol><div class="sect"><span class="t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="editable" contenteditable="true">登记落地</span></span></div>
+<article class="brief"><h3><span class="editable" contenteditable="true">【填写：一句结论式标题】</span></h3><p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p><div class="src"><span class="editable" contenteditable="true">【填写：来源标注 · 发布日期 · 原文链接】</span></div></article><div class="sect"><span class="t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span class="editable" contenteditable="true">同期外部动态</span></span></div>
+<article class="brief"><h3><span class="editable" contenteditable="true">【填写：一句结论式标题】</span></h3><p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p><div class="src"><span class="editable" contenteditable="true">【填写：来源标注 · 发布日期 · 原文链接】</span></div></article>
+<div class="runfoot"><span>中央国债登记结算有限责任公司 · 数据与标准部</span><span class="pageno">— 2 —</span></div>
+</div>
+<div class="page">
+<div class="partmark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 017 3h13v16H7a3 3 0 00-3 3z"/><path d="M4 5.5V22"/><path d="M9 8h7M9 12h5"/></svg><span>PART 02</span></div>
+<div class="runhead"><div class="l">数据治理动态　<b>【填写：年份】 年第 【填写：期号】 期</b></div><div class="r">本季度主要关注问题 · 专题研究（上）</div></div>
+<div class="kicker"><span class="num">专题</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 017 3h13v16H7a3 3 0 00-3 3z"/><path d="M4 5.5V22"/><path d="M9 8h7M9 12h5"/></svg><h1><span class="editable" contenteditable="true">【填写：本季专题主题】</span></h1></div>
+<div class="poster-sub"><span class="editable" contenteditable="true">上篇｜【填写：研究切口】</span></div>
+<div class="poster-abstract"><b><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8 10.5h5M10.5 8v5"/></svg>研究摘要</b><p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p></div>
+<div class="poster-grid"><section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8 10.5h5M10.5 8v5"/></svg>研究问题</h2><p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p><p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p></section>
+<section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg>核验所需材料</h2><ul><li><span class="editable" contenteditable="true">【填写：要点】</span></li><li><span class="editable" contenteditable="true">【填写：要点】</span></li><li><span class="editable" contenteditable="true">【填写：要点】</span></li><li><span class="editable" contenteditable="true">【填写：要点】</span></li></ul></section></div>
+<section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 5v10l-8 5-8-5V7z"/><path d="M12 7v10M8.5 9.5h7M8.5 14.5h7"/></svg>三类用途的核验重点</h2><table><thead><tr><th scope="col"><span class="editable" contenteditable="true">【填写：场景】</span></th><th scope="col"><span class="editable" contenteditable="true">【填写：核验重点】</span></th><th scope="col"><span class="editable" contenteditable="true">【填写：拟写入合同的条款】</span></th></tr></thead><tbody><tr><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td></tr><tr><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td></tr><tr><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td></tr></tbody></table></section>
+<div class="poster-grid"><section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>示例｜标题</h2><p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p></section>
+<section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg>交付物</h2><ul><li><span class="editable" contenteditable="true">【填写：要点】</span></li><li><span class="editable" contenteditable="true">【填写：要点】</span></li><li><span class="editable" contenteditable="true">【填写：要点】</span></li></ul></section></div>
+<div class="poster-source">研究依据：<span class="editable" contenteditable="true">【填写：来源标注 · 发布日期 · 原文链接】</span></div>
+<div class="runfoot"><span>中央国债登记结算有限责任公司 · 数据与标准部</span><span class="pageno">— 3 —</span></div>
+</div>
+<div class="page">
+<div class="partmark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 017 3h13v16H7a3 3 0 00-3 3z"/><path d="M4 5.5V22"/><path d="M9 8h7M9 12h5"/></svg><span>PART 02</span></div>
+<div class="runhead"><div class="l">数据治理动态　<b>【填写：年份】 年第 【填写：期号】 期</b></div><div class="r">本季度主要关注问题 · 专题研究（下）</div></div>
+<div class="kicker"><span class="num">专题</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 017 3h13v16H7a3 3 0 00-3 3z"/><path d="M4 5.5V22"/><path d="M9 8h7M9 12h5"/></svg><h1><span class="editable" contenteditable="true">【填写：本季专题主题】</span></h1></div>
+<div class="poster-sub"><span class="editable" contenteditable="true">下篇｜【填写：研究切口】</span></div>
+<div class="poster-abstract"><b><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8 10.5h5M10.5 8v5"/></svg>研究摘要</b><p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p></div>
+<section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 11l10-4M7 13l10 4"/></svg>管理流程</h2><ol class="flow"><li><span class="editable" contenteditable="true">【填写：要点】</span></li><li><span class="editable" contenteditable="true">【填写：要点】</span></li><li><span class="editable" contenteditable="true">【填写：要点】</span></li><li><span class="editable" contenteditable="true">【填写：要点】</span></li></ol></section>
+<section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="1"/><path d="M7 3v4M17 3v4M3 10h18"/></svg>岗位分工与复核产出</h2><table><thead><tr><th scope="col"><span class="editable" contenteditable="true">【填写：环节】</span></th><th scope="col"><span class="editable" contenteditable="true">【填写：建议参与岗位】</span></th><th scope="col"><span class="editable" contenteditable="true">【填写：需要留存的结果】</span></th></tr></thead><tbody><tr><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td></tr><tr><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td></tr><tr><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td></tr><tr><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td><td><span class="editable" contenteditable="true">【填写】</span></td></tr></tbody></table></section>
+<div class="poster-grid"><section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg>台账要点</h2><p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p></section>
+<section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>哪些变更需要重新核验</h2><ul><li><span class="editable" contenteditable="true">【填写：要点】</span></li><li><span class="editable" contenteditable="true">【填写：要点】</span></li><li><span class="editable" contenteditable="true">【填写：要点】</span></li></ul></section></div>
+<section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="1"/><path d="M7 3v4M17 3v4M3 10h18"/></svg>示例｜标题</h2><p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p></section>
+<div class="poster-source">研究依据：<span class="editable" contenteditable="true">【填写：来源标注 · 发布日期 · 原文链接】</span></div>
+<div class="runfoot"><span>中央国债登记结算有限责任公司 · 数据与标准部</span><span class="pageno">— 4 —</span></div>
+</div>
+<div class="page">
+<div class="partmark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>PART 03</span></div>
+<div class="runhead"><div class="l">数据治理动态　<b>【填写：年份】 年第 【填写：期号】 期</b></div><div class="r">行业新闻洞察</div></div>
+<div class="kicker"><span class="num">03</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><h1><span class="editable" contenteditable="true">行业新闻洞察</span></h1></div>
+<div class="stories"><article class="story issued"><div class="story-top"><span class="no">01</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="col"><span class="editable" contenteditable="true">【填写：事项类型】</span></span><span class="sig"><span class="editable" contenteditable="true">【填写：状态标记，可留空】</span></span></div><h2><span class="editable" contenteditable="true">【填写：一句结论式标题】</span></h2><p><span class="editable" contenteditable="true">【填写：导语，含发布主体与关键时间】</span></p><p><span class="editable" contenteditable="true">【填写：要点展开，可删除本段】</span></p><div class="scope"><b>适用对象</b><span class="editable" contenteditable="true">【填写：适用范围或当前状态】</span></div><div class="src"><span class="editable" contenteditable="true">【填写：来源标注 · 发布日期 · 原文链接】</span></div></article><article class="story issued"><div class="story-top"><span class="no">02</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span class="col"><span class="editable" contenteditable="true">【填写：事项类型】</span></span><span class="sig"><span class="editable" contenteditable="true">【填写：状态标记，可留空】</span></span></div><h2><span class="editable" contenteditable="true">【填写：一句结论式标题】</span></h2><p><span class="editable" contenteditable="true">【填写：导语，含发布主体与关键时间】</span></p><p><span class="editable" contenteditable="true">【填写：要点展开，可删除本段】</span></p><div class="scope"><b>适用对象</b><span class="editable" contenteditable="true">【填写：适用范围或当前状态】</span></div><div class="src"><span class="editable" contenteditable="true">【填写：来源标注 · 发布日期 · 原文链接】</span></div></article></div><!-- ED:START -->
+<div class="editorial compact"><div class="eh">编者按</div><p><span class="editable" contenteditable="true">【填写：本页概括，一句话点出主线】</span></p></div>
+<!-- ED:END -->
+<div class="sect"><span class="t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>专家观点与地方动态</span></div><div class="trio"><div class="mini"><div class="tag"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span class="editable" contenteditable="true">专家观点</span></div><h3><span class="editable" contenteditable="true">【填写：一句结论式标题】</span></h3><p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p><div class="src"><span class="editable" contenteditable="true">【填写：来源标注 · 发布日期 · 原文链接】</span></div></div><div class="mini"><div class="tag"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span class="editable" contenteditable="true">专家观点</span></div><h3><span class="editable" contenteditable="true">【填写：一句结论式标题】</span></h3><p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p><div class="src"><span class="editable" contenteditable="true">【填写：来源标注 · 发布日期 · 原文链接】</span></div></div><div class="mini"><div class="tag"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span class="editable" contenteditable="true">地方动态</span></div><h3><span class="editable" contenteditable="true">【填写：一句结论式标题】</span></h3><p><span class="editable" contenteditable="true">【填写：发布主体、文件全称、关键时间与适用对象】</span></p><div class="src"><span class="editable" contenteditable="true">【填写：来源标注 · 发布日期 · 原文链接】</span></div></div></div>
+<div class="runfoot"><span>中央国债登记结算有限责任公司 · 数据与标准部</span><span class="pageno">— 5 —</span></div>
+</div>
+</body></html>

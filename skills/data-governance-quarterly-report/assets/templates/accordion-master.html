@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>《数据治理动态》【填写：年份】年第【填写：期号】期 · 风琴折领导概览</title>
+<style>
+/* ============ 基础 ============ */
+*{box-sizing:border-box}
+html{background:#e8ecf1;color:#233447}
+body{margin:0;font:12px/1.58 "Microsoft YaHei","PingFang SC",sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,dl,dd,ol,ul{margin:0}
+ol,ul{padding:0;list-style:none}
+a{color:#315771;text-decoration:none;border-bottom:1px solid #b8c9d6}
+
+/* ============ 纸张与三等分折痕 ============ */
+@page{size:A4 landscape;margin:0}
+.sheet{width:297mm;height:210mm;display:grid;grid-template-columns:99mm 99mm 99mm;
+  background:#fff;margin:0 auto 16px;box-shadow:0 3px 16px #1b3a5c26;break-after:page;page-break-after:always}
+.sheet:last-child{break-after:auto;page-break-after:auto}
+.panel{width:99mm;height:210mm;padding:9mm 7mm 8mm;position:relative;overflow:hidden;
+  display:flex;flex-direction:column;background:#fff}
+.panel+.panel{border-left:1px dashed #b9c8d5}
+.panel::after{content:"";position:absolute;top:0;bottom:0;right:0;width:1px;
+  background:linear-gradient(#cbd6e0 55%,transparent 0);background-size:1px 5px;opacity:.75}
+.panel:last-child::after{display:none}
+
+/* ============ 页眉页脚 ============ */
+.ph{display:flex;align-items:center;justify-content:space-between;gap:6px;
+  padding-bottom:4px;border-bottom:1.5px solid #1b3a5c;color:#315771;font-size:9px;letter-spacing:.6px;flex:none}
+.ph .dot{display:inline-block;width:5px;height:5px;background:#b03a2e;margin-right:5px;vertical-align:1px}
+.pf{margin-top:auto;padding-top:5px;border-top:1px solid #d7e0e8;display:flex;justify-content:space-between;
+  color:#8b9bab;font-size:8.5px;letter-spacing:.8px;flex:none}
+.pf b{font:700 10px Consolas,monospace;color:#1b3a5c}
+.wm{position:absolute;right:4mm;top:12mm;font:700 62px/1 Consolas,monospace;color:#eaf0f6;z-index:0;pointer-events:none}
+.panel>*{position:relative;z-index:1}
+
+/* ============ 标题 ============ */
+h1{font:700 21px/1.24 "SimSun","Songti SC",serif;color:#1b3a5c;letter-spacing:.5px;margin:8px 0 6px}
+h1 em{font:700 11px Consolas,monospace;color:#b03a2e;font-style:normal;margin-right:7px;vertical-align:2px}
+.kicker{font-size:9.5px;letter-spacing:1.6px;color:#4a7c8c;font-weight:700;margin:8px 0 2px}
+.lede{font-size:11px;color:#40586d;border-left:2px solid #b03a2e;padding-left:8px;margin-bottom:8px;line-height:1.6}
+.sect{font-size:9px;letter-spacing:1.6px;color:#1b3a5c;font-weight:700;margin:9px 0 4px;
+  display:flex;align-items:center;gap:6px}
+.sect::before{content:"";width:12px;height:2px;background:#b03a2e}
+
+/* ============ 条目 ============ */
+.item{position:relative;padding:6px 0 6px 9px;border-top:1px solid #e6ecf1}
+.item::before{content:"";position:absolute;left:0;top:9px;width:3px;height:3px;border-radius:50%;background:#b03a2e}
+.item .tag{font-size:8.5px;letter-spacing:1px;color:#8898a7}
+.item h2{font:700 13px/1.36 "SimSun","Songti SC",serif;color:#173853;margin:2px 0 3px}
+.item p{font-size:10.5px;line-height:1.62;color:#445564;text-align:justify}
+.item .src{font-size:8.5px;color:#93a3b1;margin-top:3px}
+.item a{border:0;color:#315771}
+
+/* ============ 封面 ============ */
+.cover{background:#1b3a5c;color:#fff;padding:9mm 7mm 8mm}
+.cover .ph{color:#c5d5e3;border-color:#7f9bb5}
+.cover .wm{color:#ffffff10;top:6mm;right:2mm;font-size:78px}
+.cover .brand{font-size:8.5px;letter-spacing:1.4px;color:#9fb8cd;margin-top:12px}
+.cover h1{color:#fff;font-size:27px;line-height:1.22;margin:5px 0 4px;letter-spacing:1px}
+.cover h1 em{color:#f0b9b3}
+.cover .q{font:700 44px/1 Consolas,monospace;color:#fff;margin:2px 0 8px}
+.cover .rule{width:34px;height:3px;background:#b03a2e;margin:0 0 9px}
+.cover .summary{font:13px/1.65 "SimSun","Songti SC",serif;color:#e6eef5;
+  background:#ffffff12;padding:8px 10px;border-left:2px solid #b03a2e}
+.cover .meta{display:flex;gap:10px;flex-wrap:wrap;font-size:9px;color:#a9c0d3;margin-top:8px}
+.cover .toc{margin-top:11px}
+.cover .toc .sect{color:#a9c0d3}
+.cover .toc .sect::before{background:#b03a2e}
+.tocblk{border-top:1px solid #ffffff2b;padding:6px 0 5px}
+.tocblk .th{display:flex;align-items:baseline;gap:7px;margin-bottom:3px}
+.tocblk .th b{font:700 11px Consolas,monospace;color:#f0b9b3}
+.tocblk .th span{font:700 12px "SimSun","Songti SC",serif;color:#fff}
+.tocblk li{font-size:9.5px;line-height:1.55;color:#d5e2ec;padding-left:9px;position:relative}
+.tocblk li::before{content:"";position:absolute;left:0;top:6px;width:3px;height:3px;background:#7f9bb5;border-radius:50%}
+.tocblk li b{color:#fff;font-weight:600}
+.cover .pf{color:#8fa9c0;border-color:#ffffff26}
+.cover .pf b{color:#fff}
+
+/* ============ 图标与装饰 ============ */
+.ic{width:13px;height:13px;flex:none;stroke-width:1.7}
+.ico{display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;
+  background:#eaf0f6;color:#1b3a5c;border-radius:50%;vertical-align:-5px;margin-right:6px}
+.ico.red{background:#fbecea;color:#b03a2e}
+.qcard{background:#f2f6f9;border-left:3px solid #1b3a5c;padding:7px 9px;font-size:10.5px;
+  line-height:1.62;color:#334a5e;margin-top:8px}
+.qcard b{color:#1b3a5c;display:block;font-size:9px;letter-spacing:1.2px;margin-bottom:2px}
+
+/* ============ 数据条 / 流程 / 时间线 ============ */
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#dbe4ec;margin:6px 0}
+.metrics div{background:#f5f8fa;padding:6px 5px;text-align:center}
+.metrics b{display:block;font:700 19px/1.1 Consolas,monospace;color:#1b3a5c}
+.metrics span{font-size:8px;color:#7c8e9d;line-height:1.4;display:block;margin-top:2px}
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin:3px 0 2px}
+.flow6{grid-template-columns:repeat(6,1fr)}
+.flow li{background:#eaf0f6;color:#24506b;font-size:8.5px;line-height:1.4;text-align:center;padding:5px 2px;position:relative}
+.flow li+li::before{content:"›";position:absolute;left:-4px;top:4px;color:#9db3c4;font-weight:700}
+.tl{position:relative;margin-top:4px;padding-left:13px}
+.tl::before{content:"";position:absolute;left:3px;top:5px;bottom:5px;width:1px;background:#d5e0e9}
+.tl li{position:relative;font-size:9.5px;line-height:1.5;padding:2.5px 0;color:#41576a}
+.tl li::before{content:"";position:absolute;left:-13px;top:8px;width:5px;height:5px;border-radius:50%;
+  background:#fff;border:1.5px solid #9db3c4}
+.tl li.key::before{background:#b03a2e;border-color:#b03a2e}
+.tl time{font:700 10px Consolas,monospace;color:#1b3a5c;margin-right:6px}
+.srcs li{font-size:9px;line-height:1.5;color:#52697c;padding:3px 0;border-bottom:1px solid #edf1f4}
+.srcs a{border:0;color:#315771}
+
+/* ============ 封底 ============ */
+.end{background:#f7f9fb}
+.end .callout{background:#1b3a5c;color:#fff;padding:10px 11px;margin:8px 0}
+.end .callout h2{color:#fff;font:700 15px/1.4 "SimSun","Songti SC",serif;margin-bottom:5px}
+.end .callout p{font-size:10px;line-height:1.65;color:#d8e5ef}
+.end .three li{padding:6px 0;border-top:1px solid #e1e8ee;display:flex;gap:8px}
+.end .three b{font:700 11px Consolas,monospace;color:#b03a2e;flex:none}
+.end .three span{font-size:10.5px;line-height:1.6;color:#3b5164}
+
+/* ============ 打印 ============ */
+@media print{
+  html,body{background:#fff}
+  .sheet{margin:0;box-shadow:none}
+  .panel,.cover{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+
+<main>
+<!-- ===================== 正面：01 封面目录 / 02 管理动态 / 03 专题研究 ===================== -->
+<div class="sheet" aria-label="正面">
+  <section class="panel cover">
+    <div class="ph"><span><i class="dot"></i>数据治理动态</span><span>【填写：YYYY Qn】</span></div>
+    <div class="wm">01</div>
+    <div class="brand">中央国债登记结算有限责任公司 · 数据与标准部</div>
+    <h1>数据治理动态季报</h1>
+    <div class="q">【填写：YYYY · 季度罗马数字】</div>
+    <div class="rule"></div>
+    <p class="summary">【填写：一句话总览，20—40 字，写本季变化的实质】</p>
+    <div class="toc">
+      <div class="sect">本期目录</div>
+      <div class="tocblk">
+        <div class="th"><b>01</b><span>管理动态</span></div>
+        <ul>
+          <li><b>【2—4 字标签】</b>　【填写：条目一，事实式短语】</li>
+          <li><b>【标签】</b>　【填写：条目二】</li>
+          <li><b>【标签】</b>　【填写：条目三】</li>
+        </ul>
+      </div>
+      <div class="tocblk">
+        <div class="th"><b>02</b><span>专题研究</span></div>
+        <ul>
+          <li><b>【标签】</b>　【填写：专题要点一】</li>
+          <li><b>【标签】</b>　【填写：专题要点二】</li>
+          <li><b>【标签】</b>　【填写：专题要点三】</li>
+        </ul>
+      </div>
+      <div class="tocblk">
+        <div class="th"><b>03</b><span>行业新闻洞察</span></div>
+        <ul>
+          <li><b>【标签】</b>　【填写：洞察要点一】</li>
+          <li><b>【标签】</b>　【填写：洞察要点二】</li>
+          <li><b>【标签】</b>　【填写：洞察要点三】</li>
+        </ul>
+      </div>
+    </div>
+    <div class="pf"><span>数据与标准部 编</span><b>01 / 06</b></div>
+  </section>
+
+  <section class="panel">
+    <div class="ph"><span><i class="dot"></i>数据治理动态</span><span>【填写：YYYY Qn】</span></div>
+    <div class="wm">02</div>
+    <h1>管理动态</h1>
+    <p class="lede">【填写：本季制度变化的归纳句，一条线索串起三条】</p>
+
+    <div class="sect">本期要闻</div>
+    <article class="item">
+      <div class="tag"><span class="ico"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg></span>【事项类型】· 【日期】</div>
+      <h2>【填写：文件全称或事件名，不自拟口号】</h2>
+      <p>【填写：谁发布、管什么、关键时间，60—90 字】</p>
+    </article>
+    <article class="item">
+      <div class="tag"><span class="ico"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2l8 5v10l-8 5-8-5V7z"/><path d="M12 7v10M8.5 9.5h7M8.5 14.5h7"/></svg></span>【事项类型】· 【日期】</div>
+      <h2>【填写：条目二标题】</h2>
+      <p>【填写：条目二摘要】</p>
+    </article>
+    <article class="item">
+      <div class="tag"><span class="ico red"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>【事项类型】· 【日期】</div>
+      <h2>【填写：条目三标题】</h2>
+      <p>【填写：条目三摘要】</p>
+    </article>
+    <div class="qcard"><b>编者按</b>【填写：一句话判断，公文式】</div>
+    <div class="pf"><span>第一部分 · 管理动态</span><b>02 / 06</b></div>
+  </section>
+
+  <section class="panel">
+    <div class="ph"><span><i class="dot"></i>数据治理动态</span><span>【填写：YYYY Qn】</span></div>
+    <div class="wm">03</div>
+    <h1>专题研究：<span style="font-size:15px">【填写：本季专题主题】</span></h1>
+    <p class="lede">【填写：两篇／三篇的共同指向，一句话】</p>
+
+    <div class="sect">本期要闻</div>
+    <article class="item">
+      <div class="tag">专题一 · 【供稿单位或调研对象】</div>
+      <h2>【填写：专题一标题】</h2>
+      <p>【填写：覆盖范围与核心结论，80—110 字】</p>
+    </article>
+    <article class="item">
+      <div class="tag">专题二 · 【供稿单位或调研对象】</div>
+      <h2>【填写：专题二标题】</h2>
+      <p>【填写：实施路径与关键判断】</p>
+    </article>
+    <article class="item">
+      <div class="tag">调研结论 · 实施建议</div>
+      <h2>【填写：结论式标题】</h2>
+      <p>【填写：3—4 条建议的凝缩】</p>
+    </article>
+
+    <div class="sect">【填写：路径／框架 标题，可留空】</div>
+    <ol class="flow flow6"><li>【步骤】</li><li>【步骤】</li><li>【步骤】</li><li>【步骤】</li><li>【步骤】</li><li>【步骤】</li></ol>
+    <div class="qcard"><b>编者按</b>【填写：专题的共同判断与实施节奏】</div>
+    <div class="pf"><span>第二部分 · 专题研究</span><b>03 / 06</b></div>
+  </section>
+</div>
+
+<!-- ===================== 反面：04 行业新闻 / 05 时间节点与出处 / 06 封底 ===================== -->
+<div class="sheet" aria-label="反面">
+  <section class="panel">
+    <div class="ph"><span><i class="dot"></i>数据治理动态</span><span>【填写：YYYY Qn】</span></div>
+    <div class="wm">04</div>
+    <h1>行业新闻洞察</h1>
+    <p class="lede">【填写：本季外部环境的转向，一句话】</p>
+
+    <div class="sect">本期要闻</div>
+    <article class="item">
+      <div class="tag"><span class="ico"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>【事项类型】· 【日期】</div>
+      <h2>【填写：条目一标题】</h2>
+      <p>【填写：事实与影响，60—90 字】</p>
+    </article>
+    <article class="item">
+      <div class="tag"><span class="ico red"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span>【事项类型】· 【日期】</div>
+      <h2>【填写：条目二标题】</h2>
+      <p>【填写：事实与影响】</p>
+    </article>
+    <article class="item">
+      <div class="tag"><span class="ico"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>【事项类型】</div>
+      <h2>【填写：条目三标题，可合并观点与地方动态】</h2>
+      <p>【填写：要点】</p>
+    </article>
+    <div class="qcard"><b>编者按</b>【填写：一句话概括本页主线】</div>
+    <div class="pf"><span>第三部分 · 行业新闻洞察</span><b>04 / 06</b></div>
+  </section>
+
+  <section class="panel">
+    <div class="ph"><span><i class="dot"></i>数据治理动态</span><span>【填写：YYYY Qn】</span></div>
+    <div class="wm">05</div>
+    <h1>时间节点与出处</h1>
+    <p class="lede">本季需记住的施行、发布与上线日期，按时间顺序排列。</p>
+
+    <div class="sect">关键时间节点</div>
+    <ol class="tl">
+      <li><time>【M.DD】</time>【填写：事件】</li>
+      <li><time>【M.DD】</time>【填写：事件】</li>
+      <li class="key"><time>【M.DD】</time>【填写：施行或上线等关键节点，红点标记】</li>
+      <li><time>【M.DD】</time>【填写：事件】</li>
+    </ol>
+
+    <div class="sect">主要出处</div>
+    <ul class="srcs">
+      <li><a href="【原文链接】">【机构｜文件简称】</a>　【YYYY-MM-DD】</li>
+      <li><a href="【原文链接】">【机构｜文件简称】</a>　【YYYY-MM-DD】</li>
+      <li>【无链接时写机构与文号】　【YYYY-MM-DD】</li>
+    </ul>
+    <div class="pf"><span>出处以公开原文为准</span><b>05 / 06</b></div>
+  </section>
+
+  <section class="panel end">
+    <div class="ph"><span><i class="dot"></i>数据治理动态</span><span>【填写：YYYY Qn】</span></div>
+    <div class="wm">06</div>
+    <h1>三句话看本季</h1>
+    <div class="callout">
+      <h2>【填写：一句总判断，与封面呼应但不重复】</h2>
+      <p>【填写：用一两个具体事实支撑上一句，40—70 字】</p>
+    </div>
+    <ol class="three">
+      <li><b>01</b><span>【填写：制度层面的一个判断】</span></li>
+      <li><b>02</b><span>【填写：业务或技术层面的一个判断】</span></li>
+      <li><b>03</b><span>【填写：对公司或部门的一个判断】</span></li>
+    </ol>
+    <div class="pf"><span>中央国债登记结算有限责任公司 · 数据与标准部</span><b>06 / 06</b></div>
+  </section>
+</div>
+</main>
+</body>
+</html>

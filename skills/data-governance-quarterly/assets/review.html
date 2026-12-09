@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<title>数据治理动态 · 素材审阅</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fafaf9;color:#2c2c2a;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif}
+a{color:#185fa5;text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px 130px}
+header{padding:28px 0 18px;border-bottom:0.5px solid #e5e3dd;margin-bottom:18px}
+h1{font-size:19px;font-weight:500;margin:0 0 6px}
+.sub{font-size:13px;color:#5f5e5a;margin:0}
+.banner{background:#faeeda;border:0.5px solid #ef9f27;color:#854f0b;border-radius:8px;padding:10px 14px;font-size:13px;margin-bottom:16px}
+.warnbar{background:#fcebeb;border:0.5px solid #e24b4a;color:#a32d2d;border-radius:8px;padding:10px 14px;font-size:13px;margin-bottom:16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+button{font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;border:0.5px solid #d3d1c7;background:#fff;color:#2c2c2a;cursor:pointer}
+button:hover{border-color:#b4b2a9}
+button.on{background:#e6f1fb;border-color:#85b7eb;color:#185fa5}
+button.primary{background:#185fa5;border-color:#185fa5;color:#fff}
+button.primary:hover{background:#0c447c}
+input[type=search],input[type=text]{font:inherit;font-size:13px;padding:7px 12px;border-radius:8px;border:0.5px solid #d3d1c7;background:#fff;width:100%}
+.search{flex:1;min-width:180px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.tabs button{padding:6px 12px;font-size:13px}
+.stats{font-size:13px;color:#5f5e5a;margin-bottom:12px}
+.stats b{color:#2c2c2a;font-weight:500}
+.card{background:#fff;border:0.5px solid #e5e3dd;border-radius:12px;padding:16px 18px;margin-bottom:12px}
+.card:hover{border-color:#d3d1c7}
+.card.has-a{border-left:3px solid #0f6e56}
+.card.has-b{border-left:3px solid #534ab7}
+.card.has-ab{border-left:3px solid #185fa5}
+.ctitle{font-size:15px;font-weight:500;line-height:1.45;margin:0 0 8px}
+.meta{font-size:12px;color:#5f5e5a;display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tag{background:#f1efe8;border-radius:5px;padding:1px 7px;font-size:12px}
+.tag.k{background:#e6f1fb;color:#0c447c}
+.tag.a{background:#e1f5ee;color:#0f6e56}
+.tag.b{background:#eeedfe;color:#534ab7}
+.tag.w{background:#fcebeb;color:#a32d2d}
+.sum{margin:0 0 10px;color:#2c2c2a}
+details{margin:0 0 12px}
+summary{cursor:pointer;font-size:12px;color:#888780;outline:none}
+.evi{margin-top:8px;font-size:12px;color:#5f5e5a;background:#fafaf9;border-radius:8px;padding:10px 12px;white-space:pre-wrap}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:12px;border-top:0.5px solid #f1efe8}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;user-select:none;padding:6px 12px;border-radius:8px;border:0.5px solid #d3d1c7;background:#fff}
+.chk input{margin:0;cursor:pointer}
+.chk.on-a{background:#e1f5ee;border-color:#5dcaa5;color:#0f6e56}
+.chk.on-b{background:#eeedfe;border-color:#afa9ec;color:#534ab7}
+.note{flex:1;min-width:160px}
+.note input{font-size:12px;padding:6px 10px}
+.empty{text-align:center;color:#888780;padding:60px 0}
+footer{position:fixed;bottom:0;left:0;right:0;background:rgba(250,250,249,.97);border-top:0.5px solid #e5e3dd;padding:12px 20px}
+.finner{max-width:1080px;margin:0 auto;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.fcnt{font-size:13px;color:#5f5e5a}
+.fcnt b{font-size:15px;font-weight:500;color:#2c2c2a}
+.fbtns{display:flex;gap:8px;flex-wrap:wrap}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;background:#2c2c2a;color:#fff;padding:10px 18px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60}
+.toast.show{opacity:1}
+.mask{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(44,44,42,.45);display:none;z-index:70}
+.mask.show{display:block}
+.modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,92vw);max-height:78vh;background:#fff;border-radius:12px;padding:18px 20px;display:none;z-index:71}
+.modal.show{display:block}
+.modal h3{font-size:15px;font-weight:500;margin:0 0 4px}
+.modal p{font-size:12px;color:#5f5e5a;margin:0 0 10px}
+.modal textarea{width:100%;height:46vh;font:12px/1.5 ui-monospace,Consolas,monospace;border:0.5px solid #d3d1c7;border-radius:8px;padding:10px;resize:vertical}
+.modal .mbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+@media(max-width:600px){.wrap{padding:0 14px 150px}.acts{gap:6px}.chk{font-size:12px;padding:5px 10px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>数据治理动态 · 素材审阅</h1>
+  <p class="sub" id="subline">加载中</p>
+</header>
+<div class="banner" id="banner" style="display:none">当前为示例数据。正式使用时由巡检脚本或 AI 替换页面内 <code>id="payload"</code> 的数据块，本提示会自动消失。</div>
+<div class="warnbar" id="storewarn" style="display:none"></div>
+
+<div class="bar">
+  <input type="search" class="search" id="q" placeholder="搜索标题、机构、摘要、主题">
+  <button id="onlySel">只看已选</button>
+</div>
+
+<div class="tabs" id="tabs"></div>
+<div class="stats" id="stats"></div>
+<div id="list"></div>
+</div>
+
+<footer>
+  <div class="finner">
+    <div class="fcnt">已选动态素材 <b id="cA">0</b> 条 ｜ 纳入知识库 <b id="cB">0</b> 条 ｜ 共 <b id="cT">0</b> 条</div>
+    <div class="fbtns">
+      <button onclick="showText('json')">查看内容</button>
+      <button onclick="copyJSON()">复制 JSON</button>
+      <button onclick="dl('json')">下载 JSON</button>
+      <button class="primary" onclick="dl('csv')">下载 CSV</button>
+    </div>
+  </div>
+</footer>
+<div class="toast" id="toast"></div>
+<div class="mask" id="mask" onclick="hideText()"></div>
+<div class="modal" id="modal">
+  <h3 id="mTitle">反馈内容</h3>
+  <p>全选后复制，粘贴回对话或存成文件即可。悬停不生效时按 Ctrl+A 再 Ctrl+C。</p>
+  <textarea id="mText" readonly></textarea>
+  <div class="mbtns">
+    <button onclick="selectAllText()">全选</button>
+    <button onclick="hideText()">关闭</button>
+  </div>
+</div>
+
+<script type="application/json" id="payload">
+{
+  "session": "示例",
+  "window": "2026-11-12 ~ 2026-11-19",
+  "generatedAt": "2026-11-25T15:00:00+08:00",
+  "items": [
+    {
+      "id": "DG-98faacccb9bc",
+      "title": "国家数据局综合司关于组织开展第二批可信数据空间创新发展试点工作的通知",
+      "org": "国家数据局",
+      "date": "2026-11-18",
+      "lanmu": "政策要闻",
+      "channel": "nda-notice",
+      "theme": "可信数据空间与交易",
+      "verdict": "主稿",
+      "status": "已核验",
+      "summary": "启动企业、行业、城市三类第二批可信数据空间试点，突出数据价值闭环及与AI双向赋能；线上申报截至12月4日，推荐截至12月11日。",
+      "reason": "全国性试点机制，可为金融数据协作、授权与分配提供制度参照。",
+      "url": "https://www.nda.gov.cn/",
+      "evidence": "文号：国数综资源〔2026〕53号；正文一、试点内容；二、申报要求"
+    },
+    {
+      "id": "DG-5c71a0e3f21d",
+      "title": "专家解读 | 欧阳日辉：高质量数据集与智能体深度融合 正在重塑金融等领域数据开发利用方式",
+      "org": "国家数据局",
+      "date": "2026-11-02",
+      "lanmu": "专家观点",
+      "channel": "nda-expert",
+      "theme": "高质量数据集与AI",
+      "verdict": "主稿",
+      "status": "已核验",
+      "summary": "欧阳日辉认为金融项目的高质量数据集与智能体融合持续加深，智能体价值取决于数据质量、维度和规模。",
+      "reason": "具名观点直接覆盖银行、融资担保和证券交易所，可引出金融AI数据治理专题。",
+      "url": "https://www.nda.gov.cn/",
+      "evidence": "本期嘉宾；第1与第2问答"
+    }
+  ]
+}
+</script>
+
+<script>
+(function(){
+  var P = JSON.parse(document.getElementById('payload').textContent);
+  var items = P.items || [];
+
+  function tail(o){ return (o && o.id) ? String(o.id).slice(-4) : '0000'; }
+  var fp = items.length + '-' + tail(items[0]) + tail(items[items.length-1]);
+  var KEY = 'dg-review-' + (P.session || 'default') + '-' + fp;
+
+  var STORAGE_OK = false;
+  try {
+    localStorage.setItem('__dg_probe__','1');
+    STORAGE_OK = (localStorage.getItem('__dg_probe__') === '1');
+    localStorage.removeItem('__dg_probe__');
+  } catch(e){ STORAGE_OK = false; }
+
+  var state = {};
+  if (STORAGE_OK){
+    try {
+      var raw = JSON.parse(localStorage.getItem(KEY) || '{}');
+      if (raw && typeof raw === 'object' && !(raw instanceof Array)) state = raw;
+    } catch(e){ state = {}; }
+    if (!Object.keys(state).length){
+      try {
+        var legacy = JSON.parse(localStorage.getItem('dg-review-' + (P.session || 'default')) || '{}');
+        if (legacy && typeof legacy === 'object'){
+          var ids = {};
+          items.forEach(function(it){ ids[it.id] = 1; });
+          Object.keys(legacy).forEach(function(k){
+            if (ids[k] && legacy[k] && typeof legacy[k] === 'object') state[k] = legacy[k];
+          });
+        }
+      } catch(e){}
+    }
+  }
+  var tab = '全部', onlySel = false, q = '';
+
+  if (P.session === '示例') document.getElementById('banner').style.display = '';
+  document.getElementById('subline').textContent =
+    '巡检窗口 ' + (P.window || '未标注') + ' ｜ 共 ' + items.length + ' 条待选动态 ｜ 生成于 ' + (P.generatedAt || '').slice(0,16).replace('T',' ');
+
+  function showStoreWarn(){
+    var el = document.getElementById('storewarn');
+    el.innerHTML = '本页无法自动保存勾选状态：可能是直接双击文件打开、浏览器隐私模式，或本地文件被限制存储。'
+      + '<b>勾选当场有效，导出可用，但刷新或关闭页面后会丢失。</b>'
+      + '请勾选完成后立刻点「下载 CSV」或「查看内容 → 全选复制」。';
+    el.style.display = '';
+  }
+  if (!STORAGE_OK) showStoreWarn();
+
+  var A='动态素材', B='知识库';
+  function st(id){ if(!state[id] || typeof state[id] !== 'object') state[id] = {a:false,b:false,note:''}; return state[id]; }
+  function save(){
+    if (!STORAGE_OK) return;
+    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch(e){ STORAGE_OK = false; showStoreWarn(); }
+  }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+
+  function lanes(){ var m={}; items.forEach(function(it){ m[it.lanmu||'未分类']=(m[it.lanmu||'未分类']||0)+1; }); return m; }
+
+  function renderTabs(){
+    var m = lanes(), t = document.getElementById('tabs'), h='';
+    h += '<button data-t="全部" class="'+(tab==='全部'?'on':'')+'">全部 '+items.length+'</button>';
+    Object.keys(m).forEach(function(k){ h += '<button data-t="'+esc(k)+'" class="'+(tab===k?'on':'')+'">'+esc(k)+' '+m[k]+'</button>'; });
+    h += '<button data-t="__sel" class="'+(tab==='__sel'?'on':'')+'">已选 '+selectedCount()+'</button>';
+    t.innerHTML = h;
+    Array.prototype.forEach.call(t.querySelectorAll('button'), function(b){
+      b.onclick = function(){ tab = b.getAttribute('data-t'); render(); };
+    });
+  }
+
+  function selectedCount(){ var n=0; items.forEach(function(it){ var s=st(it.id); if(s.a||s.b) n++; }); return n; }
+
+  function visible(){
+    return items.filter(function(it){
+      var s = st(it.id);
+      if (tab==='__sel' && !(s.a||s.b)) return false;
+      if (tab!=='全部' && tab!=='__sel' && (it.lanmu||'未分类')!==tab) return false;
+      if (onlySel && !(s.a||s.b)) return false;
+      if (q){
+        var hay = [it.title,it.org,it.summary,it.theme,it.channel,it.reason].join(' ').toLowerCase();
+        if (hay.indexOf(q)<0) return false;
+      }
+      return true;
+    });
+  }
+
+  function render(){
+    renderTabs();
+    var v = visible(), list = document.getElementById('list');
+    if (!v.length){ list.innerHTML = '<div class="empty">没有符合条件的条目</div>'; }
+    else {
+      list.innerHTML = v.map(function(it){
+        var s = st(it.id);
+        var cls = s.a&&s.b ? 'has-ab' : (s.a ? 'has-a' : (s.b ? 'has-b' : ''));
+        var vt = it.verdict ? '<span class="tag k">建议 '+esc(it.verdict)+'</span>' : '';
+        var stt = it.status && it.status!=='已核验' ? '<span class="tag w">'+esc(it.status)+'</span>' : '';
+        return '<div class="card '+cls+'" data-id="'+esc(it.id)+'">'
+          + '<p class="ctitle"><a href="'+esc(it.url||'#')+'" target="_blank" rel="noopener">'+esc(it.title)+'</a></p>'
+          + '<div class="meta">'
+          + '<span class="tag">'+esc(it.org||'')+'</span>'
+          + '<span class="tag">'+esc(it.date||'')+'</span>'
+          + '<span class="tag a">'+esc(it.lanmu||'')+'</span>'
+          + (it.theme?'<span class="tag">'+esc(it.theme)+'</span>':'')
+          + '<span class="tag">'+esc(it.channel||'')+'</span>'
+          + vt + stt
+          + '</div>'
+          + '<p class="sum">'+esc(it.summary||'')+'</p>'
+          + (it.evidence ? '<details><summary>证据与理由</summary><div class="evi">'+esc(it.reason||'')+(it.reason&&it.evidence?'\n\n':'')+esc(it.evidence)+'</div></details>' : '')
+          + '<div class="acts">'
+          + '<label class="chk '+(s.a?'on-a':'')+'"><input type="checkbox" data-k="a" '+(s.a?'checked':'')+'> 保留为动态素材</label>'
+          + '<label class="chk '+(s.b?'on-b':'')+'"><input type="checkbox" data-k="b" '+(s.b?'checked':'')+'> 纳入知识库</label>'
+          + '<span class="note"><input type="text" placeholder="备注（选填）" value="'+esc(s.note||'')+'" data-k="note"></span>'
+          + '</div></div>';
+      }).join('');
+      Array.prototype.forEach.call(list.querySelectorAll('.card'), function(card){
+        var id = card.getAttribute('data-id');
+        Array.prototype.forEach.call(card.querySelectorAll('[data-k]'), function(el){
+          var k = el.getAttribute('data-k');
+          if (k==='note'){
+            el.addEventListener('input', function(){ st(id).note = el.value; save(); });
+          } else {
+            el.addEventListener('change', function(){
+              st(id)[k] = el.checked; save();
+              var s = st(id);
+              card.className = 'card ' + (s.a&&s.b?'has-ab':(s.a?'has-a':(s.b?'has-b':'')));
+              el.parentNode.className = 'chk ' + (el.checked ? (k==='a'?'on-a':'on-b') : '');
+              updateFooter(); renderTabs();
+              var n = selectedCount();
+              if (tab==='__sel' || onlySel) { render(); }
+              toast((el.checked ? '已勾选' : '已取消') + ' · 当前共选 ' + n + ' 条');
+            });
+          }
+        });
+      });
+    }
+    updateFooter();
+  }
+
+  function updateFooter(){
+    var a=0,b=0; items.forEach(function(it){ var s=st(it.id); if(s.a)a++; if(s.b)b++; });
+    document.getElementById('cA').textContent=a;
+    document.getElementById('cB').textContent=b;
+    document.getElementById('cT').textContent=items.length;
+    document.getElementById('stats').innerHTML = '当前筛选显示 <b>'+visible().length+'</b> 条 ｜ 全部 '+items.length+' 条 ｜ 已选动态素材 <b>'+a+'</b> 条 ｜ 纳入知识库 <b>'+b+'</b> 条';
+  }
+
+  function feedback(){
+    return {
+      session: P.session || '',
+      window: P.window || '',
+      reviewedAt: new Date().toISOString(),
+      reviewer: '',
+      storageOK: STORAGE_OK,
+      decisions: items.map(function(it){
+        var s = st(it.id);
+        return {
+          id: it.id, title: it.title, org: it.org, date: it.date, lanmu: it.lanmu,
+          channel: it.channel, url: it.url,
+          keep_dynamic: !!s.a, to_knowledge_base: !!s.b,
+          note: s.note || ''
+        };
+      }).filter(function(d){ return d.keep_dynamic || d.to_knowledge_base || d.note; })
+    };
+  }
+
+  function buildBody(kind){
+    var fb = feedback(), head, rows;
+    if (kind==='json') return { text: JSON.stringify(fb,null,2), mime:'application/json', ext:'json', n: fb.decisions.length };
+    head = ['素材ID','标题','机构','日期','栏目','渠道ID','保留为动态素材','纳入知识库','备注','原文链接'];
+    rows = fb.decisions.map(function(d){
+      return [d.id,d.title,d.org,d.date,d.lanmu,d.channel,d.keep_dynamic?'是':'否',d.to_knowledge_base?'是':'否',d.note,d.url]
+        .map(function(x){ return '"'+String(x==null?'':x).replace(/"/g,'""')+'"'; }).join(',');
+    });
+    return { text: '\ufeff' + head.join(',') + '\n' + rows.join('\n'), mime:'text/csv', ext:'csv', n: fb.decisions.length };
+  }
+
+  function toast(msg){
+    var t=document.getElementById('toast'); t.textContent=msg; t.className='toast show';
+    setTimeout(function(){ t.className='toast'; }, 1700);
+  }
+
+  window.showText = function(kind){
+    var b = buildBody(kind);
+    document.getElementById('mTitle').textContent =
+      (kind==='json'?'反馈 JSON':'反馈 CSV') + ' ｜ 已选 ' + b.n + ' 条' + (b.n===0?'（空）':'');
+    document.getElementById('mText').value = b.text;
+    document.getElementById('mask').className = 'mask show';
+    document.getElementById('modal').className = 'modal show';
+    if (b.n===0) toast('还没勾选任何条目');
+  };
+  window.hideText = function(){
+    document.getElementById('mask').className = 'mask';
+    document.getElementById('modal').className = 'modal';
+  };
+  window.selectAllText = function(){
+    var t = document.getElementById('mText'); t.focus(); t.select();
+    try { document.execCommand('copy'); toast('已全选并复制'); } catch(e){ toast('已全选，请按 Ctrl+C'); }
+  };
+
+  window.copyJSON = function(){
+    var s = JSON.stringify(feedback(), null, 2), n = feedback().decisions.length;
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(s).then(function(){ toast('已复制 '+n+' 条决策'); },
+        function(){ fallbackCopy(s, n); });
+    } else fallbackCopy(s, n);
+  };
+  function fallbackCopy(s, n){
+    var ta=document.createElement('textarea'); ta.value=s; document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); toast('已复制 '+n+' 条决策'); }
+    catch(e){ toast('复制失败，请用「查看内容」'); }
+    document.body.removeChild(ta);
+  }
+
+  window.dl = function(kind){
+    var b = buildBody(kind);
+    var name = '审阅反馈_' + (P.session||'session') + '.' + b.ext;
+    if (b.n === 0) toast('还没勾选任何条目，导出内容只有表头');
+    try {
+      var blob = new Blob([b.text], {type:b.mime+';charset=utf-8'});
+      var a = document.createElement('a');
+      if (typeof a.download === 'undefined'){ showText(kind); return; }
+      var href = URL.createObjectURL(blob);
+      a.href = href; a.download = name;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function(){ try{ URL.revokeObjectURL(href); }catch(e){} }, 60000);
+      toast('已导出 ' + b.n + ' 条决策');
+    } catch(e){
+      showText(kind);
+    }
+  };
+
+  document.getElementById('q').addEventListener('input', function(e){ q = e.target.value.trim().toLowerCase(); render(); });
+  document.getElementById('onlySel').addEventListener('click', function(e){
+    onlySel = !onlySel; e.target.className = onlySel ? 'on' : ''; render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

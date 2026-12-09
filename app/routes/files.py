@@ -75,6 +75,8 @@ async def download_session_file(
     """下载或内联预览指定 session 工作目录下的文件。
 
     鉴权：依赖 current_user（未登录 401 由依赖抛出）。
+    属主校验：会话须存在、属于当前用户且未删除，否则 403（防止凭
+    session_id 猜路径越权读取他人文件）。
     通过 workspace_manager.read_session_file 从 OpenSandbox 沙箱读取。
     越权校验：规范化相对路径，禁止 .. / 绝对路径，逃逸返回 403。
     mode=download 返回附件下载；mode=inline 返回内联预览（文本/图片），
@@ -83,6 +85,13 @@ async def download_session_file(
     try:
         workspace_manager = getattr(request.app.state, "workspace_manager", None)
         user_id = user.get("user_id", "")
+
+        # 属主校验：会话存在、本人、且未软删
+        session_service = getattr(request.app.state, "session_service", None)
+        if session_service is None or not await session_service.session_files_accessible(
+            session_id, user_id
+        ):
+            raise HTTPException(status_code=403, detail="无权访问该路径")
 
         # 越权校验：规范化相对路径，禁止 .. 和绝对路径
         rel = path.replace("\\", "/").lstrip("/")

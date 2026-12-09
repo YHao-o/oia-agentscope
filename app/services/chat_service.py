@@ -65,8 +65,11 @@ def _estimate_tokens(content: str) -> int:
 
 
 def _compute_ttft_marker(event_type: str) -> bool:
-    """判断某事件类型是否是首个用户可见内容事件（用于 TTFT 计时）。"""
-    return event_type in ("TEXT_BLOCK_DELTA", "summary")
+    """判断事件类型是否是首个模型输出正文（TTFT 终点）。
+
+    summary 是链路结束后的汇总事件，不是模型首 token，不纳入 TTFT。
+    """
+    return event_type == "TEXT_BLOCK_DELTA"
 
 
 # 编排链路 error 事件的统一前端兜底文案（原始错误信息只进日志）
@@ -833,9 +836,9 @@ def create_model_from_config(model_config: dict, message_pair_id: str = ""):
             stream=True,
             parameters=OpenAIChatModel.Parameters(**parameters),
             context_size=context_size,
-            # vLLM 部署的 Qwen3 等模型默认开启 thinking，显式关闭，
-            # 通过 extra_body 透传 chat_template_kwargs 到请求体
-            extra_body={"chat_template_kwargs": {"enable_thinking": True,"reasoning_effort":"low"}},
+            # vLLM 部署的 Qwen3 等模型默认开启 thinking，这里显式开启并指定
+            # 推理强度 high，通过 extra_body 透传 chat_template_kwargs 到请求体
+            extra_body={"chat_template_kwargs": {"enable_thinking": True,"reasoning_effort":"high"}},
             **({"client_kwargs": client_kwargs} if client_kwargs else {}),
         )
     else:
@@ -927,7 +930,7 @@ async def generate_response(
     主流程：加载历史 → 快照 → 根span → 输入敏感检测 → 执行编排 → 输出敏感检测 →
     推荐问题 → 持久化 → 文件检测 → trace收尾。
     中断处理：cancel_event 被 set 时主动 raise CancelledError，进入 finally 保证
-    落库（success=False）+ flush trace + yield user_abort 事件。
+    落库（保持 success=True；用户主动停止不算系统失败）+ flush trace + yield user_abort 事件。
     敏感拦截：输入为纯词典检测（在根 span 内执行，span 嵌套在本轮会话 trace 中），
     命中时 yield message_replace 事件并结束本轮、不持久化；final_output 命中敏感时
     yield message_replace 事件并跳过推荐问题，持久化与文件检测仍执行。
@@ -1049,6 +1052,8 @@ async def generate_response(
     # 与 assistant 行的落库时刻（回答结束）区分开；格式与落库 now_str 一致
     round_start_str = datetime.now(_BEIJING_TZ).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
     ttft_ms = None
+    # TTFT 起点：首个业务模型调用（MODEL_CALL_START）的事件到达时刻
+    ttft_started_at = None
     aborted_at_ms = None
 
     # ② 快照工作目录（用于结束后检测新文件：{路径: (mtime, size)} 签名，
@@ -1226,6 +1231,14 @@ async def generate_response(
                     except Exception:
                         payload = None
                 event_type = payload.get("type", "") if payload else ""
+                # TTFT 口径：首个业务模型调用开始 → 首个正文增量到达。
+                # 起点不取 t0，避免把工作区准备/意图识别/上传同步算进模型首字；
+                # summary 是结束后的汇总，不作为首 token。
+                if ttft_ms is None:
+                    if event_type == "MODEL_CALL_START" and ttft_started_at is None:
+                        ttft_started_at = time.perf_counter()
+                    elif ttft_started_at is not None and _compute_ttft_marker(event_type):
+                        ttft_ms = int((time.perf_counter() - ttft_started_at) * 1000)
 
                 if event_type == "input_llm_403":
                     # 输入围栏命中（预检与意图链路并行执行，编排层汇合检查
@@ -1323,9 +1336,6 @@ async def generate_response(
                 # 解析事件：提取 summary 收集输出 + 检测 CUSTOM_COMPONENT 并转发
                 if payload is not None:
                     try:
-                        if ttft_ms is None and _compute_ttft_marker(event_type):
-                            ttft_ms = int((time.perf_counter() - t0) * 1000)
-
                         if event_type == "summary":
                             final_output_parts.append(payload.get("content", ""))
 
@@ -1514,7 +1524,8 @@ async def generate_response(
                         "type": "text",
                         "content": final_output,
                     })
-                round_state.success = False
+                # 用户主动停止不算系统失败，保持 success=True（语义：系统正常执行，
+                # 只是被人为中断）。前端凭 content="已停止生成" 或 user_abort 事件感知。
                 if history_task is None:
                     history_task = asyncio.create_task(persist_history())
                 ids = await history_task
@@ -1530,11 +1541,6 @@ async def generate_response(
                         return []
                     if owner != (session_id, token):
                         return []
-                if (ids or {}).get("assistant_message_id") and session_service:
-                    try:
-                        await session_service.mark_last_assistant_failed(session_id, user_id)
-                    except Exception:
-                        logger.warning("[chat_service] 标记中断消息失败状态失败", exc_info=True)
                 if files_emitted:
                     return []
                 if archive_task is not None:

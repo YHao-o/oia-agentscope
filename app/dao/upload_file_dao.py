@@ -247,7 +247,7 @@ class UploadFileDAO:
             async with conn.cursor(aiomysql.DictCursor) as cur:
                 await cur.execute(
                     "SELECT id, session_id, message_id, filename, media_type, "
-                    "file_size FROM upload_files "
+                    "file_size, created_at FROM upload_files "
                     "WHERE user_id = %s " + _OWNER_SCOPE + _ACTIVE_PAIR_SCOPE +
                     "ORDER BY id DESC",
                     (user_id,),
@@ -262,6 +262,11 @@ class UploadFileDAO:
                         "filename": r["filename"],
                         "media_type": r["media_type"],
                         "file_size": r["file_size"],
+                        "created_at": r["created_at"].strftime(
+                            "%Y-%m-%d %H:%M:%S.%f"
+                        )[:-3]
+                        if hasattr(r.get("created_at"), "strftime")
+                        else r.get("created_at"),
                     }
                     for r in rows
                 ]

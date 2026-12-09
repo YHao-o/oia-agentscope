@@ -106,24 +106,63 @@ async def upload_file(
     )
 
 
+def _upload_item(row: dict) -> dict:
+    """用户上传文件条目：统一为与生成文件相同的字段结构。"""
+    return {
+        "file_type": "upload",
+        "upload_file_id": row.get("upload_file_id"),
+        "session_file_id": None,
+        "session_id": row.get("session_id"),
+        "message_id": row.get("message_id"),
+        "message_pair_id": row.get("message_pair_id"),
+        "filename": row.get("filename"),
+        "media_type": row.get("media_type"),
+        "file_size": row.get("file_size"),
+        "path": None,
+        "url": None,
+        "created_at": row.get("created_at"),
+    }
+
+
+def _generated_item(row: dict) -> dict:
+    """会话生成文件条目：与上传文件同结构，另带可下载的 path/url。"""
+    return {
+        "file_type": "generated",
+        "upload_file_id": None,
+        **row,
+    }
+
+
 @router.get("/uploads")
 async def list_user_uploads(
     request: Request,
     user: dict = Depends(current_user),
 ):
-    """按 user_id 查询该用户上传过且已被对话消费的文件（最新在前）。
+    """查询该用户上传过的文件与会话生成的文件（最新在前）。
 
-    仅返回绑定到某轮问答的文件：只上传未提问的记录、已删除会话及
-    已删除对话轮次所带的文件均被屏蔽。
-    每条记录返回 upload_file_id / session_id / message_id / filename /
-    media_type / file_size。
+    上传文件仅返回绑定到某轮问答的记录：只上传未提问的记录、已删除会话
+    及已删除对话轮次所带的文件均被屏蔽。会话生成文件取自 session_files，
+    可见性规则与上传文件一致。两类条目字段结构相同，用 file_type 区分；
+    生成文件额外携带 path/url（/persist-files 或 /files 下载地址）。
     """
     dao = getattr(request.app.state, "upload_file_dao", None)
     user_id = user.get("user_id")
     if dao is None:
         raise HTTPException(status_code=500, detail="upload_file_dao 未初始化")
 
-    files = await dao.list_files_by_user(user_id)
+    uploads = await dao.list_files_by_user(user_id)
+    generated = []
+    session_dao = getattr(request.app.state, "session_dao", None)
+    if session_dao is not None:
+        try:
+            generated = await session_dao.list_files_by_user(user_id)
+        except Exception:
+            logger.warning("[upload] 查询会话生成文件失败", exc_info=True)
+
+    files = [_upload_item(u) for u in uploads] + [
+        _generated_item(g) for g in generated
+    ]
+    files.sort(key=lambda f: f.get("created_at") or "", reverse=True)
     return {"code": 200, "msg": "success", "data": {"files": files}}
 
 

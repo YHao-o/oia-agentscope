@@ -226,3 +226,61 @@ def test_download_200_after_ownership_check(tmp_path, monkeypatch):
     assert resp.status_code == 200
     assert resp.content == b"ok"
     assert stub.calls == [("s1", "u1")]
+
+
+# ---------------------------------------------------------------------------
+# /files 沙箱下载：属主校验（防凭 session_id 越权）
+# ---------------------------------------------------------------------------
+
+class _StubWorkspace:
+    def __init__(self, content=b"hello"):
+        self.content = content
+        self.reads = []
+
+    async def read_session_file(self, user_id, session_id, rel_path):
+        self.reads.append((user_id, session_id, rel_path))
+        return self.content
+
+
+def _make_sandbox_app(session_service=None, workspace=None) -> FastAPI:
+    app = _make_app(session_service)
+    app.state.workspace_manager = workspace or _StubWorkspace()
+    return app
+
+
+def test_files_download_200_for_owner():
+    """会话属主下载沙箱文件 → 200，读取参数含当前用户。"""
+    ws = _StubWorkspace(b"hello")
+    client = TestClient(_make_sandbox_app(_StubSessionService(accessible={"s1"}), ws))
+
+    resp = client.get("/files/s1/a.txt")
+
+    assert resp.status_code == 200
+    assert resp.content == b"hello"
+    assert ws.reads == [("u1", "s1", "a.txt")]
+
+
+def test_files_download_403_for_non_owner():
+    """他人会话 → 403，且不触碰工作区读取。"""
+    ws = _StubWorkspace()
+    client = TestClient(
+        _make_sandbox_app(_StubSessionService(accessible={"s2"}), ws)
+    )
+
+    resp = client.get("/files/s1/a.txt")
+
+    assert resp.status_code == 403
+    assert ws.reads == []
+
+
+def test_files_download_403_when_session_service_missing():
+    """app.state 未挂 session_service → 403 拒绝而非放行。"""
+    ws = _StubWorkspace()
+    app = _make_sandbox_app(workspace=ws)
+    del app.state.session_service
+    client = TestClient(app)
+
+    resp = client.get("/files/s1/a.txt")
+
+    assert resp.status_code == 403
+    assert ws.reads == []

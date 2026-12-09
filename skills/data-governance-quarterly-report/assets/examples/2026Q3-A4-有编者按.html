@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>《数据治理动态》2026 Q3 · A4 五页预览</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  @page { size: A4; margin: 0; }
+  body {
+    background: #EEF0F3;
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 32px 0 48px;
+    -webkit-font-smoothing: antialiased;
+    color: #2B2B2B;
+  }
+  .hint {
+    max-width: 794px; margin: 0 auto 18px; font-size: 12px; color: #6B7280;
+    line-height: 1.8; padding: 0 4px;
+  }
+  .hint b { color: #1B3A5C; font-weight: 500; }
+
+  .page {
+    width: 794px; height: 1123px; background: #fff; margin: 0 auto 28px;
+    padding: 64px 78px 52px; position: relative;
+    box-shadow: 0 1px 3px rgba(0,0,0,.10), 0 0 0 1px #E5E7EB;
+    display: flex; flex-direction: column;
+  }
+
+  /* ---------- 页眉 ---------- */
+  .runhead {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding-bottom: 9px; border-bottom: 1.5px solid #1B3A5C;
+  }
+  .runhead .l { font-size: 10.5px; color: #1B3A5C; letter-spacing: 1.2px; }
+  .runhead .l b { font-weight: 500; letter-spacing: .5px; }
+  .runhead .r { font-size: 10px; color: #9AA5B1; letter-spacing: 1px; }
+
+  .kicker {
+    display: flex; align-items: baseline; gap: 10px;
+    margin: 26px 0 4px;
+  }
+  .kicker .num {
+    font-family: "Consolas", monospace; font-size: 9.5px; color: #B03A2E;
+    letter-spacing: 2px; border: 1px solid #E7C7C2; padding: 2px 6px;
+  }
+  .kicker h1 {
+    font-family: "Songti SC", "SimSun", serif; font-size: 27px; font-weight: 700;
+    color: #1B3A5C; letter-spacing: 2px;
+  }
+  .kicker .sub { font-size: 10px; color: #9AA5B1; margin-left: auto; letter-spacing: .5px; }
+  .deck {
+    font-size: 11.5px; color: #6B7280; line-height: 1.85; margin-top: 10px;
+    padding-bottom: 18px; border-bottom: 1px solid #E5E7EB;
+  }
+
+  /* ---------- 三分条 ---------- */
+  .stories { flex: 1; display: flex; flex-direction: column; }
+  .story {
+    flex: 1; display: flex; flex-direction: column; justify-content: center;
+    padding: 13px 0 13px 16px; border-bottom: 1px solid #EDEFF2; position: relative;
+  }
+  .story:last-child { border-bottom: none; }
+  .story::before {
+    content: ""; position: absolute; left: 0; top: 16px; bottom: 16px;
+    width: 2px; background: #C9D2DC;
+  }
+  .story.future::before { background: #B03A2E; }
+  .story.issued::before { background: #1B3A5C; }
+  .story.draft::before  { background: #8A94A0; }
+
+  .story-top { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+  .story-top .no {
+    font-family: "Consolas", monospace; font-size: 11px; color: #fff;
+    background: #1B3A5C; padding: 1px 5px; letter-spacing: .5px;
+  }
+  .story.future .story-top .no { background: #B03A2E; }
+  .story.draft  .story-top .no { background: #8A94A0; }
+  .story-top .col { font-size: 9.5px; color: #8A94A0; letter-spacing: 1.2px; }
+  .story-top .sig {
+    margin-left: auto; font-size: 9px; letter-spacing: .5px;
+    padding: 2px 6px; background: #F4F5F7; color: #6B7280;
+  }
+  .story.future .sig { background: #FBEAE8; color: #B03A2E; }
+  .story.issued .sig { background: #EAF0F6; color: #1B3A5C; }
+
+  .story h2 {
+    font-family: "Songti SC", "SimSun", serif; font-size: 20px; font-weight: 700;
+    color: #1B2A3A; line-height: 1.42; letter-spacing: .6px; margin-bottom: 8px;
+  }
+  .story p {
+    font-family: "Songti SC", "SimSun", serif; font-size: 12px; line-height: 1.95;
+    color: #444; text-align: justify; letter-spacing: .2px;
+  }
+  .story p .ld {
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-weight: 500; color: #1B3A5C;
+  }
+  .story .scope {
+    margin-top: 9px; font-size: 10px; color: #5B6672;
+    display: flex; gap: 8px; align-items: baseline;
+    background: #F7F8FA; border-left: 2px solid #D5DEE7; padding: 5px 9px;
+  }
+  .story .scope b { color: #1B3A5C; font-weight: 500; flex: none; }
+  .story .src {
+    margin-top: 6px; font-size: 9px; color: #A3ADB8; letter-spacing: .3px;
+  }
+
+  .runfoot {
+    display: flex; justify-content: space-between; align-items: baseline;
+    border-top: 1px solid #E5E7EB; padding-top: 9px; margin-top: auto;
+    font-size: 9px; color: #A3ADB8; letter-spacing: .5px;
+  }
+  .pageno { font-family: "Consolas", monospace; font-size: 10px; color: #1B3A5C; }
+
+  /* ---------- P2 主次混排 ---------- */
+  .lead-grid { display: grid; grid-template-columns: 1fr 196px; gap: 26px; margin-top: 22px; }
+  .lead .pre {
+    font-size: 13px; color: #5B6672; letter-spacing: .6px; margin-top: 12px; line-height: 1.6;
+  }
+  .lead h2 {
+    font-family: "Songti SC", "SimSun", serif; font-size: 27px; font-weight: 700;
+    color: #1B2A3A; line-height: 1.42; letter-spacing: 1px; margin: 4px 0 10px;
+  }
+  .lead .sub2 {
+    font-size: 12.5px; color: #4A7C8C; letter-spacing: .3px; line-height: 1.75;
+    padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid #EDEFF2;
+  }
+  .lead p {
+    font-family: "Songti SC", "SimSun", serif; font-size: 12.5px; line-height: 2;
+    color: #444; text-align: justify; margin-bottom: 10px;
+  }
+  .lead p .ld {
+    font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-weight: 500; color: #1B3A5C;
+  }
+  .sidebox { background: #1B3A5C; color: #fff; padding: 16px 15px; height: fit-content; }
+  .sidebox .t {
+    font-size: 9px; letter-spacing: 2px; color: #8FA9C2; padding-bottom: 8px;
+    border-bottom: 1px solid rgba(255,255,255,.18); margin-bottom: 10px;
+  }
+  .sidebox dl { margin: 0; }
+  .sidebox dt { font-size: 10px; color: #B9CBDB; letter-spacing: .5px; margin-top: 9px; }
+  .sidebox dd { font-size: 11.5px; color: #fff; line-height: 1.6; margin-top: 1px; }
+
+  .sect {
+    display: flex; align-items: baseline; gap: 10px;
+    margin: 26px 0 4px; padding-top: 14px; border-top: 1px solid #E5E7EB;
+  }
+  .sect .t { font-size: 10px; color: #1B3A5C; letter-spacing: 2px; }
+  .sect .n { font-family: "Consolas", monospace; font-size: 9.5px; color: #A3ADB8; }
+
+  .brief {
+    padding: 2px 0 2px 13px; position: relative; margin-top: 4px;
+  }
+  .brief::before {
+    content: ""; position: absolute; left: 0; top: 4px; bottom: 4px;
+    width: 2px; background: #B03A2E;
+  }
+  .brief .tag { font-size: 9px; color: #8A94A0; letter-spacing: 1.2px; }
+  .brief h3 {
+    font-family: "Songti SC", "SimSun", serif; font-size: 16.5px; font-weight: 700;
+    color: #1B2A3A; line-height: 1.45; margin: 4px 0 6px;
+  }
+  .brief p {
+    font-family: "Songti SC", "SimSun", serif; font-size: 11.5px; line-height: 1.9;
+    color: #4B5563; text-align: justify;
+  }
+  .brief .src { font-size: 8.5px; color: #A3ADB8; margin-top: 5px; }
+
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; flex: 1; margin-top: 16px; padding-bottom: 2px; }
+  .mini { padding-left: 11px; position: relative; display: flex; flex-direction: column; }
+  .mini::before {
+    content: ""; position: absolute; left: 0; top: 2px; bottom: 2px;
+    width: 2px; background: #D5DEE7;
+  }
+  .mini .tag { font-size: 8.5px; color: #8A94A0; letter-spacing: 1px; }
+  .mini h3 {
+    font-family: "Songti SC", "SimSun", serif; font-size: 14px; font-weight: 700;
+    color: #1B2A3A; line-height: 1.5; margin: 5px 0 7px;
+  }
+  .mini p {
+    font-family: "Songti SC", "SimSun", serif; font-size: 11px; line-height: 1.9;
+    color: #4B5563; text-align: justify;
+  }
+  .mini .src { font-size: 8.5px; color: #A3ADB8; margin-top: auto; padding-top: 8px; }
+
+  .nums { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid #E5E7EB; margin-top: 14px; }
+  .nums div { padding: 12px 0 2px; }
+  .nums div + div { padding-left: 18px; border-left: 1px solid #EDEFF2; }
+  .nums b {
+    display: block; font-family: "Consolas", monospace; font-size: 22px;
+    color: #1B3A5C; letter-spacing: .5px; line-height: 1.2;
+  }
+  .nums span { font-size: 9.5px; color: #8A94A0; letter-spacing: .8px; }
+
+  @media print {
+    body { background: #fff; padding: 0; }
+    .hint { display: none; }
+    .page { margin: 0; box-shadow: none; page-break-after: always; }
+    .page:last-child { page-break-after: auto; }
+  }
+.src a,.deck a,.lead a{color:inherit;text-underline-offset:2px}.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;list-style:none}.flow li{background:#EAF0F6;color:#1B3A5C;padding:9px 8px;font-size:11px;text-align:center;line-height:1.5}.page .stories+.sect{margin-top:10px}.page .brief .src,.story .src{color:#647486}@media print{.page{width:210mm;height:296.8mm;print-color-adjust:exact;-webkit-print-color-adjust:exact}}.page{padding:49px 68px 42px}.story{padding-block:10px}.story p,.lead p{font-size:13.5px;line-height:1.85}.story .src,.brief .src,.mini .src{font-size:10px}.brief p,.mini p{font-size:12px;line-height:1.8}.sect{margin-top:17px}.lead-grid{margin-top:14px}.external .stories{flex:1}.external .story{min-height:155px}.external .trio{flex:0;gap:13px;padding-bottom:30px}.external .mini{padding-bottom:8px}.external .mini .src{margin-top:8px}.poster .kicker{margin-top:20px}.poster-sub{font-size:14px;color:#4A7C8C;margin:4px 0 11px}.poster-abstract{background:#EAF0F6;padding:11px 14px;border-left:3px solid #1B3A5C;margin-bottom:10px}.poster-abstract b{color:#1B3A5C;font-size:12px}.poster-abstract p,.poster-card p,.poster-card li,.poster table{font-size:13px;line-height:1.75}.poster-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}.poster-card{padding:13px 14px;border:1px solid #D5DEE7;margin-bottom:10px;min-width:0}.poster-card h2{font:700 15px/1.4 "Microsoft YaHei",sans-serif;color:#1B3A5C;border-bottom:1px solid #D5DEE7;padding-bottom:5px;margin-bottom:6px}.poster-card p+p{margin-top:5px}.poster-card ul:not(.flow){padding-left:17px}.poster-card li+li{margin-top:3px}.poster table{width:100%;border-collapse:collapse}.poster th,.poster td{padding:5px 7px;text-align:left;vertical-align:top;border-bottom:1px solid #D5DEE7}.poster th{background:#EAF0F6;color:#1B3A5C}.poster .flow li{margin:0}.poster-source{font-size:10px;color:#536476;margin-bottom:10px}.poster-source a{color:inherit}
+  /* ===== 图标与装饰 ===== */
+  .ic { width: 15px; height: 15px; flex: none; vertical-align: -3px; }
+  .kicker .ic { width: 24px; height: 24px; color: #1B3A5C; stroke-width: 1.4; }
+  .story-top .ic { width: 16px; height: 16px; color: #1B3A5C; }
+  .story.future .story-top .ic { color: #B03A2E; }
+  .story.draft .story-top .ic { color: #8A94A0; }
+  .stamp { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px;
+           border:1px solid #E7C7C2; border-radius:50%; color:#B03A2E; background:#FFF9F8; flex:none; }
+  .stamp .ic { width:14px; height:14px; }
+  .partmark { position:absolute; right:68px; top:22px; display:flex; align-items:center; gap:6px;
+              font-size:9px; letter-spacing:2px; color:#9AA5B1; }
+  .partmark .ic { width:13px; height:13px; }
+  .deco { position:absolute; pointer-events:none; opacity:.5; }
+  .deco-net { width:104px; height:72px; right:74px; bottom:64px; color:#C9D7E4; }
+  .deco-grid { width:70px; height:70px; right:72px; top:150px; color:#E4EAF0; opacity:.55; }
+  .sidebox .deco-net { position:absolute; right:8px; bottom:6px; opacity:.22; color:#fff; }
+  .sidebox { position:relative; overflow:hidden; }
+  .poster-abstract b, .poster-card h2 { display:flex; align-items:center; gap:6px; }
+  .poster-abstract b .ic, .poster-card h2 .ic { width:14px; height:14px; }
+  .flow-ic { display:flex; align-items:center; justify-content:center; gap:6px; }
+  .flow-ic .ic { width:13px; height:13px; }
+  .sect .t { display:inline-flex; align-items:center; gap:7px; }
+  .sect .t .ic { width:13px; height:13px; color:#B03A2E; }
+  .iconrow { display:flex; gap:6px; align-items:center; }
+  .mini .tag { display:flex; align-items:center; gap:5px; }
+  .mini .tag .ic { width:12px; height:12px; color:#8A94A0; }
+  /* ===== 编者按 ===== */
+  .editorial { position:relative; background:#F4F7FA; border-left:3px solid #B03A2E;
+               padding:6px 10px 6px 12px; margin:3px 0 5px; }
+  .editorial .eh { display:flex; align-items:center; gap:6px; font-size:9px; font-weight:600;
+                   letter-spacing:2px; color:#B03A2E; margin-bottom:3px; }
+  .editorial .eh .ic { width:12px; height:12px; }
+  .editorial p { font-family:"Songti SC","SimSun",serif; font-size:11.5px; line-height:1.78;
+                 color:#35414D; text-align:justify; }
+  .editorial.compact p { font-size:10.5px; line-height:1.64; }
+  .story .editorial { margin:6px 0 0; }
+  .story p + .editorial { margin-top:5px; }
+  .lead .editorial { margin:10px 0 2px; }
+  /* ===== 母版占位符 ===== */
+  .ph { background:#FFF8E9; border-bottom:1px dashed #C99A3E; color:#8A621C; padding:0 2px; }
+  @media print { .ph { background:transparent; border-bottom:1px dashed #C99A3E; } }
+  .ednote { max-width:794px; margin:0 auto 14px; padding:12px 16px; background:#fff;
+            border:1px solid #E5E7EB; border-left:3px solid #1B3A5C;
+            font-size:12px; line-height:1.75; color:#4B5563; }
+  .ednote b { color:#1B3A5C; }
+  .ednote code { background:#F4F5F7; padding:0 3px; font-size:11px; }
+  @media print { .ednote { display:none; } }
+
+</style>
+</head>
+<body>
+<div class="page"><div class="partmark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg><span>PART 01</span></div><div class="runhead"><div class="l">数据治理动态　<b>2026 年第 3 期</b></div><div class="r">管理动态</div></div><div class="kicker"><span class="num">01</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg><h1>管理动态</h1></div><p class="deck">本季度，数据产权登记指引印发、国家登记系统上线试运行，数据资产管理两项国标与金融测试数据行业标准相继落地。制度供给集中在“确权—分类—登记—测试”四个环节。</p><div class="stories"><article class="story issued"><div class="story-top"><span class="stamp"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg></span><span class="no">01</span><span class="col">本期头条 · 登记指引</span></div><h2>《数据产权登记工作指引（试行）》印发</h2><p><span class="ld">7 月 1 日，国家数据局综合司印发《数据产权登记工作指引（试行）》，7 月 4 日公开。</span>指引统一数据产权登记办理规则，明确自愿申请原则及初次、转让、变更、续期、注销五类登记。登记对象覆盖数据资源、数据产品和服务等形态，涉及数据持有权、使用权、经营权等财产性权利。登记凭证可用于说明权利归属和内容，为流通交易等活动提供证明。</p><div class="src"><a href="https://www.nda.gov.cn/sjj/zwgk/tzgg/0703/20260703230745065425855_pc.html">国家数据局｜指引原文</a> · 详见第 2 页</div><div class="editorial compact"><div class="eh">编者按</div><p>数据产权登记是本季最具基础意义的制度变化。指引从登记对象、类型、流程、审查标准、效力和系统六个方面统一口径，为权属确认提供统一依据。公司长期承担中央登记托管职责，宜重点关注对外数据合作的权属核验、自有数据产品的权属梳理及现有制度体系与指引条款的衔接，由数据治理牵头条线逐条比对。</p></div></article><article class="story issued"><div class="story-top"><span class="no">02</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 5v10l-8 5-8-5V7z"/><path d="M12 7v10M8.5 9.5h7M8.5 14.5h7"/></svg><span class="col">国家标准</span><span class="sig">9 月 1 日实施</span></div><h2>数据资产分类与登记两项国家标准正式实施</h2><p><span class="ld">9 月 1 日，《资产管理 数据资产分类与代码》和《资产管理 数据资产登记指南》两项推荐性国家标准实施。</span>两项标准于 7 月 2 日发布。分类标准将信息数据划为结构化、半结构化和非结构化三类，下设 15 个细类，为资产盘点和编码提供参考。登记指南明确登记实施方、登记内容及办理流程，覆盖初始、变更和注销三个环节，并涉及资产台账与会计账簿。</p><div class="src">来源：市场监管总局、国家标准委　2026-07-02</div><div class="editorial compact"><div class="eh">编者按</div><p>两项国家标准标志着数据资产管理进入规范化阶段。数据资产登记与数据产权登记分属不同制度序列：前者侧重资产识别与计量，后者侧重权利归属与内容证明，二者互为支撑。公司兼具标准使用者与标准化工作参与者双重身份，自有数据资源如按资产口径管理，需先行完成识别与台账建立；建议财务、数据治理、科技等条线就资产属性认定口径先行会商。</p></div></article><article class="story future"><div class="story-top"><span class="no">03</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="col">金融行业标准</span><span class="sig">发布并实施</span></div><h2>中国人民银行发布金融测试数据行业标准</h2><p><span class="ld">9 月 19 日，中国人民银行发布《金融业应用软件测试数据设计指南》（JR/T 0363—2026），当日实施。</span>这项推荐性行业标准覆盖测试数据的定义、设计、准备、使用、销毁、归档和度量，供金融业应用软件开发、测试和数据管理人员参考。</p><div class="src">来源：中国人民银行　2026-09-19</div><div class="editorial compact"><div class="eh">编者按</div><p>测试数据多由生产环境衍生，却往往未纳入同等强度的管理要求。该指南覆盖定义、设计、准备、使用、销毁、归档与度量各环节，对公司核心系统改造与研发交付具有直接适用价值。建议对照现行管理要求，重点核查数据脱敏与销毁环节的可追溯性。</p></div></article></div><div class="runfoot"><span>中央国债登记结算有限责任公司 · 数据与标准部</span><span class="pageno">— 1 —</span></div></div>
+<div class="page"><div class="partmark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 017 3h13v16H7a3 3 0 00-3 3z"/><path d="M4 5.5V22"/><path d="M9 8h7M9 12h5"/></svg><span>PART 02</span></div><div class="runhead"><div class="l">数据治理动态　<b>2026 年第 3 期</b></div><div class="r">本季度主要关注问题 · 专题研究</div></div><div class="lead-grid"><div class="lead"><div class="kicker" style="margin:14px 0 0;"><span class="num">专题</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8 10.5h5M10.5 8v5"/></svg><span class="sub" style="margin-left:0;">登记指引 · 2026 年 7 月 1 日印发</span></div><p class="pre">国家数据局综合司印发</p><h2>《数据产权登记<br>工作指引（试行）》</h2><div class="sub2">全国统一办理规则<br>自愿申请 · 五类登记</div><p><span class="ld">7 月 1 日，国家数据局综合司印发《数据产权登记工作指引（试行）》，7 月 4 日公开。</span>指引明确登记对象、办理流程和凭证管理要求，覆盖数据资源、数据产品和服务等形态。</p><p>登记涉及数据持有权、使用权、经营权等财产性权利，设初次、转让、变更、续期和注销五类。登记凭证可用于说明权利归属和内容，为数据流通交易等活动提供证明。国家数据局在答记者问中说明，除数据来源复杂、规模巨大等特殊情形外，登记机构应自受理之日起十个工作日内办结。</p><p>来源：<a href="https://www.nda.gov.cn/sjj/zwgk/tzgg/0703/20260703230745065425855_pc.html">国家数据局｜指引原文</a>　2026-07-04</p></div><aside class="sidebox"><div class="t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg> 四个要点</div><dl><dt>发布主体</dt><dd>国家数据局综合司</dd><dt>登记对象</dt><dd>数据资源、数据产品和服务等</dd><dt>申请方式</dt><dd>自愿申请</dd><dt>登记类型</dt><dd>初次、转让、变更、续期、注销</dd></dl></aside></div><div class="sect"><span class="t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 11l10-4M7 13l10 4"/></svg>办理流程示意</span></div><ol class="flow"><li>申请人提交材料</li><li>登记机构受理、审核</li><li>符合条件的出具凭证</li><li>登记结果汇集至国家系统</li></ol><div class="sect"><span class="t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>登记落地</span></div><article class="brief"><h3>国家数据产权登记服务系统上线试运行</h3><p>9 月 11 日，国家数据产权登记服务系统上线试运行，提供统一公示、查询和核验服务。北京国际大数据交易所、上海数据交易所、深圳数据交易所首批列入登记机构目录。</p><div class="src"><a href="https://www.nda.gov.cn/sjj/swdt/xwfb/0911/20260911171614017938821_pc.html">国家数据局｜运行公告</a></div><div class="editorial compact"><div class="eh">编者按</div><p>制度落地的关键在于办理入口与采信机制同步形成。9 月 11 日国家数据产权登记服务系统上线试运行，三家交易所首批纳入登记机构目录，标志着登记由制度设计转入实际办理。“一次登记、全国通用”还有赖于金融机构及监管部门在授信、入表、融资担保等场景中对凭证的采信。建议相关条线先行明确对外采数的凭证查验方式，以及自有数据办理登记的组织主体与路径。</p></div></article><div class="sect"><span class="t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>同期外部动态</span></div><article class="brief"><h3>全球数字经济大会举办数据要素发展论坛</h3><p>7 月 2—3 日，论坛在北京举行。会上提出推动数据语义统一，加快建设行业高质量数据集。</p><div class="src">来源：国家数据局　2026-07-06</div></article><div class="runfoot"><span>中央国债登记结算有限责任公司 · 数据与标准部</span><span class="pageno">— 2 —</span></div></div>
+<div class="page poster"><div class="partmark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 017 3h13v16H7a3 3 0 00-3 3z"/><path d="M4 5.5V22"/><path d="M9 8h7M9 12h5"/></svg><span>PART 02</span></div><div class="runhead"><div class="l">数据治理动态　<b>2026 年第 3 期</b></div><div class="r">本季度主要关注问题 · 专题研究（上）</div></div><div class="kicker"><span class="num">专题</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg><h1>AI 时代企业级数据模型建设调研报告</h1></div><div class="poster-sub">上篇｜三套主流建模体系的比较与选型</div><div class="poster-abstract"><b><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8 10.5h5M10.5 8v5"/></svg>研究摘要</b><p>产品中心联合架构委、金科公司开展专项调研，覆盖工银科技、信通院、中电金信、数语科技，围绕建模方法论、工具平台、高质量数据集建设等核心内容深度交流。</p></div><div class="poster-grid"><section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 5v10l-8 5-8-5V7z"/><path d="M12 7v10M8.5 9.5h7M8.5 14.5h7"/></svg>三套主流建模体系</h2><ul><li><b>IBM A/B/C/C’/D</b> 国内案例多、管控能力强，适配复杂金融业务；人力投入大，依赖业务专家。</li><li><b>华为 R1—R5</b> 标准化链路完整、配套数据治理模块；偏技术视角，业务与逻辑实体映射工作量大。</li><li><b>本体论语义建模</b> 由对象、属性、关系、动作、业务规则五要素构成，统一业务语义；国内规模化案例较少。</li></ul></section><section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8 10.5h5M10.5 8v5"/></svg>共同结论</h2><p>三套方案分别适配不同组织基础、业务复杂度与数字化目标，不存在绝对最优选型，需结合现状权衡。</p><p>总体不推荐全盘推翻现有数仓与模型资产，优先兼容复用、轻量化迭代、按场景分域落地；组件业务技术联合建模小组，建立模型版本管理与变更评审机制。</p></section></div><section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 5v10l-8 5-8-5V7z"/><path d="M12 7v10M8.5 9.5h7M8.5 14.5h7"/></svg>三套体系对比</h2><table><thead><tr><th scope="col">体系</th><th scope="col">优势</th><th scope="col">约束</th></tr></thead><tbody><tr><td>IBM 分层模型</td><td>落地案例多、管控能力强</td><td>人力投入大、依赖业务专家</td></tr><tr><td>华为 R1—R5</td><td>链路完整、配套治理模块</td><td>偏技术视角、映射工作量大</td></tr><tr><td>本体论建模</td><td>统一语义、兼容结构化与非结构化</td><td>规模化案例少、建设成本较高</td></tr></tbody></table></section><div class="poster-grid"><section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 11l10-4M7 13l10 4"/></svg>治理闭环</h2><p>依托企业级数据模型与元数据底座，构建“模型—元数据—数据标准—数据质量—数据集—知识库”完整治理闭环，推动元数据与数据模型、数据标准、分类分级、资产目录自动关联。</p></section><section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="1"/><path d="M7 3v4M17 3v4"/><path d="M3 10h18"/></svg>配套工具</h2><p>统一建模工具支持多层级模型管理，元数据工具实现自动关联校验，AI 辅助建模工具可补齐元数据。工具是载体，需“流程先行、工具承接”，分阶段启用。</p></section></div><div class="poster-source">本报告为内部调研成果，供稿：产品中心。</div><div class="runfoot"><span>中央国债登记结算有限责任公司 · 数据与标准部</span><span class="pageno">— 3 —</span></div></div><div class="page poster"><div class="partmark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 017 3h13v16H7a3 3 0 00-3 3z"/><path d="M4 5.5V22"/><path d="M9 8h7M9 12h5"/></svg><span>PART 02</span></div><div class="runhead"><div class="l">数据治理动态　<b>2026 年第 3 期</b></div><div class="r">本季度主要关注问题 · 专题研究（下）</div></div><div class="kicker"><span class="num">专题</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg><h1>上海银行本体建设调研报告</h1></div><div class="poster-sub">下篇｜本体智能落地路径与实施建议</div><div class="poster-abstract"><b><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8 10.5h5M10.5 8v5"/></svg>研究摘要</b><p>产品中心会同金科公司于 2026 年 8 月 28 日赴上海银行访谈，围绕本体建模实践、技术选型逻辑、实施难点及应用趋势交流，为本体智能落地提供参考案例。</p></div><section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 11l10-4M7 13l10 4"/></svg>实施路径</h2><ol class="flow"><li>小切口切入：对公信贷尽调报告生成</li><li>双本体并行：业务本体与技术本体</li><li>“水合”连接：业务知识映射到技术实现</li><li>逐步推广：统一建模范式</li></ol></section><div class="poster-grid"><section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 5v10l-8 5-8-5V7z"/><path d="M12 7v10M8.5 9.5h7M8.5 14.5h7"/></svg>四类技术方案比较</h2><table><thead><tr><th scope="col">方案</th><th scope="col">主要局限</th></tr></thead><tbody><tr><td>Prompt 工程</td><td>风格各异、难统一复用，缺乏结构化约束</td></tr><tr><td>RAG 检索</td><td>语义近似匹配，难识别逻辑关系与知识边界</td></tr><tr><td>模型微调</td><td>成本高、周期长，知识遗忘且不可审计</td></tr><tr><td>本体建模</td><td>统一语义、规则约束、边界管控，输出可控可追溯</td></tr></tbody></table></section><section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M8 10.5h5M10.5 8v5"/></svg>落地难点</h2><ul><li><b>知识碎片化</b> 同一业务概念在各部门定义不一。</li><li><b>系统黑箱化</b> 规则硬编码，知识随人员流失。</li><li><b>流程僵化</b> 固定编码难以动态适配业务变化。</li><li><b>持续更新</b> 本体知识需长效保鲜与权限管控。</li></ul></section></div><div class="poster-grid"><section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg>行业共识与分歧</h2><p>共识：可控性是前提，双本体架构是核心，继承而非重构现有系统，业务深度参与，开源模型可支撑多数场景。</p><p>分歧：自上而下与自下而上的建设方式、智能体自动执行边界、国标体系直接复用或裁剪适配。</p></section><section class="poster-card"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="1"/><path d="M7 3v4M17 3v4"/><path d="M3 10h18"/></svg>实施建议</h2><ul><li>优先选择痛点明确、非核心高风险的场景切入。</li><li>同步规划业务与技术本体，预留扩展接口。</li><li>建立业务专家深度参与的评审机制。</li><li>建立分层权限管控，核心资金类、审批类动作暂不开放自动执行。</li></ul></section></div><div class="poster-source">本报告为内部调研成果，供稿：产品中心。</div><div class="runfoot"><span>中央国债登记结算有限责任公司 · 数据与标准部</span><span class="pageno">— 4 —</span></div></div><div class="page external"><div class="partmark"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span>PART 03</span></div><div class="runhead"><div class="l">数据治理动态　<b>2026 年第 3 期</b></div><div class="r">行业新闻洞察</div></div>
+<div class="kicker"><span class="num">03</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><h1>行业新闻洞察</h1></div>
+<div class="editorial"><div class="eh">编者按</div><p>本季其他外部动态呈现两条主线：公共数据供给由单一部门提供转向跨层级协同建设场景，“一数一源、一源多用”与内部主数据建设同向；数据工作重心由“管好数据”向“用好数据”延伸，语义统一、高质量数据集与“模数共振”成为共同抓手。公司宜关注宏观政策支持及政府债券服务中涉及的财政、政务数据，以及在授权运营领域与地方数据机构的潜在协作。外滩大会有关专家提示，模型幻觉、算法黑箱及风险放大问题应一并纳入治理视野。相关公开页面尚未逐项核实，引用时应注明来源状态。</p></div><div class="stories">
+<article class="story issued"><div class="story-top"><span class="no">01</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="col">公共数据</span></div><h2>第五批公共数据示范新增 50 个建设场景</h2><p>8 月 25 日，国家数据局公布第五批公共数据“跑起来”示范场景建设清单，从 703 份申报方案中遴选出 50 个场景，覆盖自然资源、医疗健康、人工智能等方向。本批拓展了部省协同和跨区域联合申报方式。发布会上，交通运输领域介绍了整合京津冀交通数据、支撑跨区域联合监管的实践。</p><div class="src"><a href="https://www.nda.gov.cn/sjj/swdt/xwfb/0825/20260825221943908355266_pc.html">国家数据局｜清单发布</a> · <a href="https://www.nda.gov.cn/sjj/swdt/xwfb/0825/20260825204140175751047_pc.html">发布会实录</a></div></article>
+<article class="story future"><div class="story-top"><span class="no">02</span><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg><span class="col">区域合作</span></div><h2>APEC 数字周首次单列数据议题</h2><p>7 月 25—29 日，APEC 数字周在成都举行，设高级别圆桌会、数据与人工智能赋能产业发展研讨会等活动。会议形成《APEC 数据促进增长高级别圆桌会主席声明》，提出营造开放赋能的数据开发利用环境、加强数据驱动创新应用、深化数据互联互通。研讨会围绕高质量数据供给、人工智能应用、贸易便利化与供应链协同展开交流。</p><div class="src"><a href="https://www.nda.gov.cn/sjj/swdt/mtsy/0801/20260801141446892477786_pc.html">国家数据局｜数字周报道</a></div></article>
+</div>
+<div class="sect"><span class="t"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>专家观点与地方动态</span></div>
+<div class="trio">
+<div class="mini"><div class="tag"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>专家观点</div><h3>杨兵兵：银行可将登记凭证用于用数核验</h3><p>中国光大银行副行长杨兵兵提出，银行可查验外部数据来源、权利内容和限制条件，可对持有数据开展权属溯源，也可探索凭证在授信和贷后管理中的用法。</p><div class="src"><a href="https://www.nda.gov.cn/sjj/zwgk/zjjd/0711/20260711135747323786536_pc.html">杨兵兵｜银行应用观点</a></div></div>
+<div class="mini"><div class="tag"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>专家观点</div><h3>蒋昌俊：金融 AI 基座需要高质量数据</h3><p>在 9 月举行的外滩大会上，中国工程院院士蒋昌俊提出，金融 AI 基座应连接数据与业务，高质量数据关系决策精度，可信安全治理关系机构发展。</p><div class="src"><a href="https://www.cnfin.com/gs-lb/detail/20260910/4468071_1.html">新华财经｜外滩大会报道</a></div></div>
+<div class="mini"><div class="tag"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>地方动态</div><h3>山东数据集团在济南揭牌</h3><p>8 月 19 日，山东数据集团有限公司在济南揭牌。公司由浪潮集团牵头组建，山东省国资委实际控制，注册资本 10 亿元。</p><div class="src"><a href="https://bdb.shandong.gov.cn/art/2026/8/20/art_77248_10342962.html">山东省大数据局｜揭牌报道</a></div></div>
+</div><svg class="deco deco-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="1"/><path d="M2 8h20M2 14h20M8 2v20M14 2v20"/></svg><div class="runfoot"><span>中央国债登记结算有限责任公司 · 数据与标准部</span><span class="pageno">— 5 —</span></div></div></body></html>
+
+
+

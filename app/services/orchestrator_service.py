@@ -1058,14 +1058,12 @@ class OrchestratorService:
                 yield event_str
 
         # ⑦ 汇总编排结果并暂存各 agent 的待检状态
-        # agent_id 列表（去重保序）；成功标志从编排结果派生
-        # （任一 TaskResult.success=False 则整体 False；空结果时 all([])=True）
+        # agent_id 列表（去重保序）；success 不在此处派生，保持 True。
+        # 编排内单个 agent 失败不上升为整轮失败（由 TaskResult 内部消化）；
+        # success=False 仅由前置基础设施异常设置（工作区准备/配置装配/单 agent 执行）。
         round_state.agent_ids = list(dict.fromkeys(
             r.agent_id for r in orchestrator._last_results if r.agent_id
         ))
-        round_state.success = all(
-            r.success for r in orchestrator._last_results
-        )
         for r in orchestrator._last_results:
             if r.final_state:
                 round_state.final_states[r.agent_id] = r.final_state

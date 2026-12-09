@@ -35,13 +35,38 @@ async def _require_regulations_kb_ids(request: Request, user: dict) -> List[str]
     """校验登录态并返回用户可访问的制度问答 kb_ids；未登录/过期/无权限抛 401/403。"""
     redis_client = getattr(request.app.state, "redis_client", None)
     if redis_client is None:
+        logger.error(
+            "制度大盘 500：Redis 未就绪",
+            extra={"biz": {
+                "status": 500, "reason": "redis_not_ready",
+                "method": request.method, "path": request.url.path,
+            }},
+        )
         raise HTTPException(status_code=500, detail="Redis 未就绪")
     perms_data = await get_user_permissions(redis_client, str(user.get("user_id")))
     if not perms_data:
+        logger.warning(
+            "制度大盘 401：登录态已过期或无权限缓存 user_id=%s",
+            user.get("user_id"),
+            extra={"biz": {
+                "status": 401, "reason": "login_expired",
+                "userId": user.get("user_id"),
+                "method": request.method, "path": request.url.path,
+            }},
+        )
         raise HTTPException(status_code=401, detail="用户登录态已过期，请重新登录")
     permissions = perms_data.get("permissions") or {}
     kb_ids = resolve_kb_ids(permissions)
     if not kb_ids:
+        logger.warning(
+            "制度大盘 403：无制度问答权限 user_id=%s",
+            user.get("user_id"),
+            extra={"biz": {
+                "status": 403, "reason": "no_regulations_kb",
+                "userId": user.get("user_id"),
+                "method": request.method, "path": request.url.path,
+            }},
+        )
         raise HTTPException(status_code=403, detail="无制度问答权限")
     return kb_ids
 

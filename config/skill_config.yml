@@ -29,3 +29,6 @@ skills:
   - name: ydxc0511
     directory: ./skills/ydxc0511
     description: "公文材料写作：发言稿、心得体会、宣传通讯等机关材料写作模板与范文参考。"
+  - name: kunlun-fanyi
+    directory: ./skills/kunlun-fanyi
+    description: "翻译与本地化：中英日韩等多语种翻译、润色校对、术语统一，覆盖合同、邮件、论文、说明书等。"

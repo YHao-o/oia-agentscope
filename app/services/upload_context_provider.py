@@ -34,7 +34,7 @@ _UPLOAD_WAIT_POLL_INTERVAL = 1.0
 _UPLOAD_STILL_PARSING_HINTS = {
     "mineru": "该文件仍在解析中（MinerU 解析尚未完成），请告知用户稍后重试，不要声称该文件解析失败或超时。",
     "asr": "该文件仍在解析中（音频转写尚未完成），请告知用户稍后重试，不要声称该文件解析失败或超时。",
-    "legacy": "该文件为旧版 Office 格式（.doc/.xls），原件已保存到 uploads_raw/，请调用 ReadDoc/ReadXls 读取。",
+    "legacy": "该文件为旧版 Office 格式（.doc/.xls）。请先调用 RestoreUploadOriginal 恢复原件（参数为原文件名），再用 ReadDoc/ReadXls 读取。",
 }
 _UPLOAD_STILL_PARSING_HINT_DEFAULT = (
     "该文件仍在解析中，请告知用户稍后重试，不要声称该文件解析失败或超时。"
@@ -43,9 +43,10 @@ _UPLOAD_STILL_PARSING_HINT_DEFAULT = (
 # 解析失败文案约定：真正解析失败的文件，其正文即以「解析失败」/「解析超时」开头。
 _UPLOAD_FAILURE_NOTICE = (
     "说明：若某文件正文以「解析失败」或「解析超时」开头，表示该文件未能解析"
-    "成功。若其原件已同步到 uploads_raw/，请先尝试读取原件（.doc 用 ReadDoc、"
-    ".xls 用 ReadXls；.docx/.xlsx 可用 bash 调用 python-docx/openpyxl）后再回答；"
-    "原件也无法读取时如实告知用户，不要编造内容；其余文件为正常解析结果。"
+    "成功。请先调用 RestoreUploadOriginal 恢复原件（参数为原文件名），再读取"
+    "（.doc 用 ReadDoc、.xls 用 ReadXls；.docx/.xlsx 可用 bash 调用 "
+    "python-docx/openpyxl）；原件也无法恢复时如实告知用户，不要编造内容；"
+    "其余文件为正常解析结果。"
 )
 
 # 文件状态 → 展示标记（档案/提示共用）
@@ -171,8 +172,10 @@ async def load_upload_context(
     if sandbox_files:
         if sandbox_originals:
             original_hint = (
-                "上传原件已同步保存到沙箱工作目录 uploads_raw/ 下，保留原文件名"
-                "与扩展名。优先读取 uploads/ 下的 .md 解析副本；只有以下情况才读原件："
+                "本轮上传原件已写入沙箱 uploads_raw/（保留原文件名）。"
+                "若沙箱重建后该目录为空，先调用 RestoreUploadOriginal"
+                "（参数为原文件名）恢复，再读取原件。优先读取 uploads/ 下的 "
+                ".md 解析副本；只有以下情况才读原件："
                 "① .doc / .xls 旧格式（用 ReadDoc / ReadXls 工具）；"
                 "② 需要原始表格数值、公式或文档结构；"
                 "③ .md 内容显示解析失败。.docx/.xlsx 原件可在 bash 中用 "
@@ -181,8 +184,9 @@ async def load_upload_context(
             )
         else:
             original_hint = (
-                "本轮上传的原件（图片/PDF 等本体）不在沙箱文件系统中，"
-                "请基于解析文本回答。"
+                "本轮上传的原件未写入沙箱 uploads_raw/；确需原件时先调用 "
+                "RestoreUploadOriginal（参数为原文件名）恢复，再读取。"
+                "否则请基于解析文本回答。"
             )
         parts.append(
             "以下是用户本轮新上传、此前未处理过的文件（解析文本已同步保存到"
@@ -197,20 +201,22 @@ async def load_upload_context(
     elif sandbox_originals:
         parts.append(
             "注意：以下为用户本轮新上传、此前未处理过的文件。解析文本未能写入"
-            "沙箱 uploads/，但原件已同步到 uploads_raw/（保留原文件名）。"
+            "沙箱 uploads/，但原件已写入 uploads_raw/（保留原文件名）。"
             "请优先基于以下文本回答；确需读取原件时，.doc/.xls 用 "
             "ReadDoc/ReadXls，.docx/.xlsx 用 bash + python-docx/openpyxl，"
-            "不要用 Read 工具直接读二进制文件。用户提问指代不明确（如"
-            "\"这个文件\"）时，默认指本轮新上传的文件。"
+            "不要用 Read 工具直接读二进制文件。沙箱重建后若 uploads_raw/ 为空，"
+            "先调用 RestoreUploadOriginal（参数为原文件名）恢复再读。"
+            "用户提问指代不明确（如\"这个文件\"）时，默认指本轮新上传的文件。"
         )
     else:
         parts.append(
-            "注意：以下为用户本轮新上传、此前未处理过的文件。这些文件的原件"
-            "（图片/PDF 等本体）与解析文本均不在沙箱文件系统中（沙箱 uploads/ "
-            "里可能只有此前轮次的旧文件副本，见上方档案），请直接基于以下文本"
-            "回答，不要尝试在沙箱中查找本轮新上传的文件，也不要向用户表示"
-            "找不到文件。用户提问指代不明确（如\"这个文件\"）时，默认指本轮新"
-            "上传的文件，不要回答成对话历史中出现过的旧文件内容。"
+            "注意：以下为用户本轮新上传、此前未处理过的文件。解析文本未写入"
+            "沙箱 uploads/（沙箱里可能只有此前轮次的旧文件副本，见上方档案）。"
+            "请直接基于以下文本回答，不要尝试在沙箱中查找本轮新上传的解析文件；"
+            "确需原件时，先调用 RestoreUploadOriginal（参数为原文件名）恢复，"
+            "再读取。不要向用户表示找不到文件。用户提问指代不明确（如"
+            "\"这个文件\"）时，默认指本轮新上传的文件，不要回答成对话历史中"
+            "出现过的旧文件内容。"
         )
     # 失败文案约定：无论文件是否落盘沙箱，都提示模型正确解读失败文案
     parts.append(_UPLOAD_FAILURE_NOTICE)
@@ -372,6 +378,10 @@ async def _heal_missing_upload_files(
     沙箱重建后 /data/workspaces/{session} 为空目录，而正常注入链路只
     处理未绑定文件——历史文件将永久"消失"。此处按 list_session_files
     的现状做缺失补写（幂等：已存在则跳过），失败仅告警不影响主流程。
+
+    原件不回填：重建时全量回传 uploads_raw/ 会把几十 MB 的原件逐个写回，
+    明显拖慢沙箱恢复。原件改为模型按需调用 RestoreUploadOriginal 工具
+    从后端持久化目录恢复。
     """
     try:
         all_rows = await dao.load_all_parsed(session_id)
@@ -390,7 +400,6 @@ async def _heal_missing_upload_files(
         )
         return
     healed: list[str] = []
-    healed_originals: list[str] = []
     for row in all_rows:
         if row.get("message_id") is None:
             continue  # 未绑定文件本轮已正常写入，无需自愈
@@ -404,20 +413,10 @@ async def _heal_missing_upload_files(
                 ok = False
             if ok:
                 healed.append(rel)
-        original_rel = await _write_original_to_sandbox(
-            workspace_manager, user_id, session_id, row, existing
-        )
-        if original_rel:
-            healed_originals.append(original_rel)
     if healed:
         logger.info(
             "[upload_persist] 沙箱自愈补写 %s 个历史解析文件: %s",
             len(healed), healed,
-        )
-    if healed_originals:
-        logger.info(
-            "[upload_persist] 沙箱自愈补写 %s 个历史原件: %s",
-            len(healed_originals), healed_originals,
         )
 
 
@@ -463,8 +462,8 @@ async def _build_session_archive(
     lines = [
         "【本会话历史已处理文件】",
         "以下文件在此前轮次已处理过，解析副本保存在沙箱工作目录 uploads/ 下；"
-        "原件（若保留）位于 uploads_raw/，需要读取 .doc / .xls 原件时使用"
-        " ReadDoc / ReadXls 工具：",
+        "需要原件时先调用 RestoreUploadOriginal（参数为原文件名）恢复，"
+        "再使用 ReadDoc / ReadXls 或 bash 读取：",
     ]
     for r in bound:
         fn = r.get("filename", "")

@@ -39,26 +39,37 @@ _OPTIONAL_SKILLS = [
         "name": "excel-xlsx",
         "nickname": "Excel 表格处理",
         "description": "创建、检查、编辑 Excel 工作簿，保障公式、日期、数据类型与格式可靠。",
+        "prompt_hint": "",
     },
     {
         "name": "word-docx",
         "nickname": "Word 文档处理",
         "description": "创建、检查、编辑 Word 文档，保障样式、编号、修订与版式在编辑后不漂移。",
+        "prompt_hint": "",
     },
     {
         "name": "smart-charts",
         "nickname": "智能交互图表",
         "description": "根据数据生成可交互的 ECharts 图表（含中国/世界地图、词云），完全离线可用。",
+        "prompt_hint": "",
     },
     {
         "name": "unclecheng-reduce-ai-perception",
         "nickname": "去 AI 味润色",
         "description": "降低文本的 AI 生成痕迹，使用词、句式、结构更接近真人表达。",
+        "prompt_hint": "请将以下内容去除 AI 味，改得更像真人写的，保留原意不变：",
     },
     {
         "name": "ydxc0511",
         "nickname": "公文材料写作",
         "description": "发言稿、心得体会、宣传通讯等机关材料的写作模板与范文参考。",
+        "prompt_hint": "",
+    },
+    {
+        "name": "kunlun-fanyi",
+        "nickname": "翻译大师",
+        "description": "中英日韩等多语种翻译与本地化：合同、邮件、论文、说明书，含术语表与译文自检。",
+        "prompt_hint": "请帮我翻译以下内容：",
     },
 ]
 
@@ -355,7 +366,9 @@ async def update_password(request: Request, body: UpdatePasswordRequest, user: d
     jwt_token = await _require_jwt_from_header(request)
     result = await update_password_via_mng(jwt_token, body.old_password, body.new_password,body.repeat_new_password)
     if not result.get("success"):
-        return error_response(400, result.get("message", "修改密码失败"))
+        return error_response(
+            result.get("code") or 400, result.get("message", "修改密码失败")
+        )
     return await _build_update_response(request, user, {})
 
 

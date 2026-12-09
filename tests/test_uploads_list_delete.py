@@ -71,9 +71,11 @@ class _FakePool:
 async def test_dao_list_files_by_user_returns_upload_file_id():
     cur = _FakeCursor(rows=[
         {"id": 3, "session_id": "s1", "message_id": 101,
-         "filename": "a.pdf", "media_type": "application/pdf", "file_size": 10},
+         "filename": "a.pdf", "media_type": "application/pdf", "file_size": 10,
+         "created_at": "2026-12-08 10:00:02.000"},
         {"id": 2, "session_id": "s2", "message_id": None,
-         "filename": "b.pdf", "media_type": "application/pdf", "file_size": 20},
+         "filename": "b.pdf", "media_type": "application/pdf", "file_size": 20,
+         "created_at": "2026-12-08 10:00:01.000"},
     ])
     dao = UploadFileDAO(_FakePool(cur))
 
@@ -81,9 +83,11 @@ async def test_dao_list_files_by_user_returns_upload_file_id():
 
     assert files == [
         {"upload_file_id": 3, "session_id": "s1", "message_id": 101,
-         "filename": "a.pdf", "media_type": "application/pdf", "file_size": 10},
+         "filename": "a.pdf", "media_type": "application/pdf", "file_size": 10,
+         "created_at": "2026-12-08 10:00:02.000"},
         {"upload_file_id": 2, "session_id": "s2", "message_id": None,
-         "filename": "b.pdf", "media_type": "application/pdf", "file_size": 20},
+         "filename": "b.pdf", "media_type": "application/pdf", "file_size": 20,
+         "created_at": "2026-12-08 10:00:01.000"},
     ]
     sql, args = cur.executed[0]
     assert "SELECT id, session_id, message_id, filename, media_type, file_size" in sql
@@ -166,6 +170,60 @@ def test_uploads_list_contains_upload_file_id():
     data = resp.json()["data"]
     assert data["files"][0]["upload_file_id"] == 3
     dao.list_files_by_user.assert_awaited_once_with("u1")
+
+
+def test_uploads_merges_generated_session_files():
+    """生成文件与上传文件合并进同一列表，按 created_at 倒序，file_type 区分。"""
+    upload_dao = _make_dao(files=[{
+        "upload_file_id": 3, "session_id": "s1", "message_id": 101,
+        "filename": "a.pdf", "media_type": "application/pdf",
+        "file_size": 10, "created_at": "2026-12-08 10:00:01.000",
+    }])
+    session_dao = MagicMock()
+    session_dao.list_files_by_user = AsyncMock(return_value=[{
+        "session_file_id": 9, "session_id": "s1", "message_id": 102,
+        "message_pair_id": "p1", "filename": "report.docx",
+        "path": "report.docx", "url": "/persist-files/s1/report.docx",
+        "media_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "file_size": 2048, "created_at": "2026-12-08 10:00:03.000",
+    }])
+    app = FastAPI()
+    app.include_router(upload_route.router)
+    app.state.upload_file_dao = upload_dao
+    app.state.session_dao = session_dao
+    client = TestClient(app)
+
+    resp = client.get("/uploads", headers=_auth_headers())
+
+    assert resp.status_code == 200
+    files = resp.json()["data"]["files"]
+    assert [f["file_type"] for f in files] == ["generated", "upload"]
+    assert files[0]["filename"] == "report.docx"
+    assert files[0]["url"] == "/persist-files/s1/report.docx"
+    assert files[1]["upload_file_id"] == 3
+    session_dao.list_files_by_user.assert_awaited_once_with("u1")
+
+
+def test_uploads_tolerates_generated_query_failure():
+    """生成文件查询异常时降级为只返回上传文件，不影响接口。"""
+    upload_dao = _make_dao(files=[{
+        "upload_file_id": 3, "session_id": "s1", "message_id": 101,
+        "filename": "a.pdf", "media_type": "application/pdf",
+        "file_size": 10, "created_at": "2026-12-08 10:00:01.000",
+    }])
+    session_dao = MagicMock()
+    session_dao.list_files_by_user = AsyncMock(side_effect=RuntimeError("db down"))
+    app = FastAPI()
+    app.include_router(upload_route.router)
+    app.state.upload_file_dao = upload_dao
+    app.state.session_dao = session_dao
+    client = TestClient(app)
+
+    resp = client.get("/uploads", headers=_auth_headers())
+
+    assert resp.status_code == 200
+    files = resp.json()["data"]["files"]
+    assert [f["upload_file_id"] for f in files] == [3]
 
 
 def test_delete_uploads_by_id_success():

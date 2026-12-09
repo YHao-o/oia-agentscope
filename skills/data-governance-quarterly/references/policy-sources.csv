@@ -1,0 +1,23 @@
+﻿规范来源,季报原始标注,引用次数,覆盖期次,网站入口（待配置栏目）,对应素材ID,历史详情归属渠道ID,可补查渠道ID
+国家数据局,国家数据局；国家数据局官网；来源：国家数据局,13,2024年第3期、2025年第1期、2025年第2期、2025年第3期、2025年第4期、2026年第1期、2026年第2期,https://www.nda.gov.cn,2024年第3期-P-五、2024年第3期-P-六、2024年第3期-P-七、2025年第1期-P-四、2025年第1期-P-五、2025年第2期-P-四、2025年第2期-P-五、2025年第3期-P-一、2025年第3期-P-二、2025年第4期-P-四、2025年第4期-P-五、2026年第1期-P-二、2026年第2期-P-三,nda-dept;nda-notice;nda-policy;tc609-notice,nda-dept;nda-draft;nda-notice;nda-policy
+中国政府网,中国政府网；国务院；来源：中国政府网,10,2024年第1期、2024年第3期、2025年第1期、2025年第2期、2025年第3期、2025年第4期、2026年第1期,https://www.gov.cn,2024年第1期-P-二、2024年第1期-P-三、2024年第3期-P-一、2025年第1期-P-一、2025年第1期-P-二、2025年第1期-P-三、2025年第2期-P-一、2025年第3期-P-四、2025年第4期-P-三、2026年第1期-P-一,cac-policy;gov-library;mof-policy;nda-briefing;nda-dept,gov-library
+中国网信网,中国网信网；来源：国家互联网信息办公室；国家网信办；中央网信办,4,2024年第1期、2026年第1期、2026年第2期,https://www.cac.gov.cn,2024年第1期-P-四、2026年第1期-P-三、2026年第2期-P-一、2026年第2期-P-四,cac-draft;cac-policy,cac-draft;cac-policy
+国家金融监督管理总局,国家金融监督管理总局官网；金融监管总局；国家金融监管总局,3,2024年第1期、2024年第3期、2025年第4期,https://www.nfra.gov.cn,2024年第1期-P-一、2024年第3期-P-二、2025年第4期-P-一,gov-library;nfra-open,nfra-open
+国家发展改革委,国家发改委；国家发展改革委；国家发展改革委官网,3,2024年第2期、2024年第3期、2025年第4期,https://www.ndrc.gov.cn,2024年第2期-P-四、2024年第3期-P-八、2025年第4期-P-二,nda-dept;ndrc-notice,ndrc-draft;ndrc-news;ndrc-notice
+人民网,人民网,2,2024年第2期、2025年第3期,https://www.people.com.cn,2024年第2期-P-五、2025年第3期-P-五,nda-draft;ndrc-news,people-opinion
+国家标准化管理委员会,国家标准化管理委员会官网,1,2024年第1期,https://www.sac.gov.cn,2024年第1期-P-五,,samr-standards
+中国新闻网,中国新闻网,1,2024年第1期,https://www.chinanews.com.cn,2024年第1期-P-六,,
+中国法院网,中国法院网,1,2024年第1期,https://www.chinacourt.org,2024年第1期-P-七,,
+北京金融科技产业联盟,北京金融科技产业联盟,1,2024年第2期,待核实,2024年第2期-P-一,,
+国家工业信息安全发展研究中心,国家工业信息安全发展研究中心,1,2024年第2期,https://www.cics-cert.org.cn,2024年第2期-P-二,,
+新华社,新华社,1,2024年第2期,https://www.news.cn,2024年第2期-P-三,gov-library,xinhua-search
+每日经济新闻,每日经济新闻,1,2024年第2期,https://www.nbd.com.cn,2024年第2期-P-六,,
+中国工信新闻网,中国工信新闻网,1,2024年第2期,https://www.cinn.cn,2024年第2期-P-七,,
+财政部,财政部,1,2024年第3期,https://www.mof.gov.cn,2024年第3期-P-三,gov-library,mof-policy
+全国数据标准化技术委员会,全国数据标准化技术委员,1,2024年第3期,https://www.tc609.org.cn,2024年第3期-P-四,,tc609-notice
+中国人民银行,中国人民银行,1,2025年第2期,https://www.pbc.gov.cn,2025年第2期-P-二,,pbc-policy
+国家发展改革委、国家数据局,国家发展改革委、国家数据局,1,2025年第2期,https://www.ndrc.gov.cn/  https://www.nda.gov.cn/,2025年第2期-P-三,nda-dept,nda-notice;nda-policy;ndrc-notice
+全国网安标委官网,全国网安标委官网,1,2025年第3期,https://www.tc260.org.cn,2025年第3期-P-三,,tc260-notice
+生态环境部,中国生态环境部,1,2025年第4期,https://www.mee.gov.cn,2025年第4期-P-六,,mee-policy
+新京报,来源：新京报,1,2026年第1期,https://www.bjnews.com.cn,2026年第1期-P-四,nda-media,
+国家税务总局,国家税务总局,1,2026年第2期,https://www.chinatax.gov.cn,2026年第2期-P-二,tax-library,tax-library

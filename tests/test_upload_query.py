@@ -74,9 +74,11 @@ class _FakePool:
 async def test_list_files_by_user_sql_and_mapping():
     rows = [
         {"id": 2, "session_id": "s2", "message_id": None, "filename": "b.pdf",
-         "media_type": "application/pdf", "file_size": 2048},
+         "media_type": "application/pdf", "file_size": 2048,
+         "created_at": "2026-12-08 10:00:02.000"},
         {"id": 1, "session_id": "s1", "message_id": 7, "filename": "a.m4a",
-         "media_type": "audio/mp4", "file_size": 1024},
+         "media_type": "audio/mp4", "file_size": 1024,
+         "created_at": "2026-12-08 10:00:01.000"},
     ]
     pool = _FakePool(rows)
     dao = UploadFileDAO(pool)
@@ -92,13 +94,14 @@ async def test_list_files_by_user_sql_and_mapping():
     assert "m.deleted_at IS NULL" in sql
     assert "s.deleted_at IS NULL" in sql
     assert args == ("u1",)
-    # id 映射为 upload_file_id，其余键保持不变
+    # id 映射为 upload_file_id，created_at 一并返回（与生成文件合并排序用）
     assert result == [
         {"upload_file_id": 2, "session_id": "s2", "message_id": None,
          "filename": "b.pdf", "media_type": "application/pdf",
-         "file_size": 2048},
+         "file_size": 2048, "created_at": "2026-12-08 10:00:02.000"},
         {"upload_file_id": 1, "session_id": "s1", "message_id": 7,
-         "filename": "a.m4a", "media_type": "audio/mp4", "file_size": 1024},
+         "filename": "a.m4a", "media_type": "audio/mp4",
+         "file_size": 1024, "created_at": "2026-12-08 10:00:01.000"},
     ]
     assert pool.conn.committed
 
@@ -162,9 +165,10 @@ def test_uploads_200_returns_file_list():
     rows = [
         {"upload_file_id": 2, "session_id": "s2", "message_id": None,
          "filename": "b.pdf", "media_type": "application/pdf",
-         "file_size": 2048},
+         "file_size": 2048, "created_at": "2026-12-08 10:00:02.000"},
         {"upload_file_id": 1, "session_id": "s1", "message_id": 7,
-         "filename": "a.m4a", "media_type": "audio/mp4", "file_size": 1024},
+         "filename": "a.m4a", "media_type": "audio/mp4", "file_size": 1024,
+         "created_at": "2026-12-08 10:00:01.000"},
     ]
     dao = MagicMock()
     dao.list_files_by_user = AsyncMock(return_value=rows)
@@ -176,12 +180,16 @@ def test_uploads_200_returns_file_list():
     body = resp.json()
     assert body["code"] == 200
     assert body["msg"] == "success"
-    assert body["data"]["files"] == rows
-    # 每条记录契约字段齐全（message_id 未绑定为 None）
-    for item in body["data"]["files"]:
+    files = body["data"]["files"]
+    assert [f["filename"] for f in files] == ["b.pdf", "a.m4a"]
+    # 上传文件条目统一补齐生成文件字段，file_type 区分来源
+    for item in files:
+        assert item["file_type"] == "upload"
+        assert item["session_file_id"] is None
         assert set(item.keys()) == {
-            "upload_file_id", "session_id", "message_id", "filename",
-            "media_type", "file_size"
+            "file_type", "upload_file_id", "session_file_id", "session_id",
+            "message_id", "message_pair_id", "filename", "media_type",
+            "file_size", "path", "url", "created_at",
         }
     # user_id 以 JWT 内的为准（query 参数被忽略）
     dao.list_files_by_user.assert_awaited_once_with("u1")

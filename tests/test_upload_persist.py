@@ -165,16 +165,17 @@ async def test_persist_heals_missing_bound_files():
     """沙箱自愈：已绑定但沙箱中缺失的历史解析文件被补写，已存在的不重写。"""
     request = _make_request([])  # 本轮无未消费文件
     request.app.state.upload_file_dao.load_all_parsed = AsyncMock(return_value=[
-        {"filename": "旧报告.pdf", "parsed_content": "# 旧内容", "message_id": 55},
-        {"filename": "仍在.pdf", "parsed_content": "# 仍在", "message_id": 56},
+        {"id": 1, "filename": "旧报告.pdf", "parsed_content": "# 旧内容", "message_id": 55},
+        {"id": 2, "filename": "仍在.pdf", "parsed_content": "# 仍在", "message_id": 56},
     ])
     mgr = _FakeWorkspaceManager(existing={"uploads/仍在.pdf.md"})
     result = await persist_upload_files_to_workspace(request, "sess-1", "user-1", mgr)
     assert result["sandbox_files"] == []
     assert result["file_ids"] == []
-    # 仅补写缺失的旧报告；仍在.pdf 未被重写
+    # 仅补写缺失的旧报告；仍在.pdf 未被重写；原件不再自动回填
     assert [c[2] for c in mgr.calls] == ["uploads/旧报告.pdf.md"]
     assert mgr.calls[0][3] == "# 旧内容"
+    assert all("uploads_raw" not in str(c[2]) for c in mgr.calls)
 
 
 @pytest.mark.asyncio
@@ -199,10 +200,10 @@ async def test_load_context_declaration_branches():
     assert "已同步保存到沙箱工作目录" in ctx_ok
     assert "不要向用户表示找不到文件" in ctx_ok
     assert "=== 文件名: 报表.xlsx ===" in ctx_ok
-    # 未写入分支：声明"不在沙箱勿查找"
+    # 未写入分支：提示按需恢复原件，且不要声称找不到文件
     ctx_fallback = await load_upload_context(request, "sess-1")
-    assert "均不在沙箱文件系统中" in ctx_fallback
-    assert "不要尝试在沙箱中查找本轮新上传的文件" in ctx_fallback
+    assert "RestoreUploadOriginal" in ctx_fallback
+    assert "不要向用户表示找不到文件" in ctx_fallback
     # 无上传文件：返回空串
     empty_request = _make_request([])
     assert await load_upload_context(empty_request, "sess-1") == ""

@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>《数据治理动态》2026 年第 3 期</title>
+<style>
+/* ============ 基础 ============ */
+*{box-sizing:border-box}
+html{background:#e8ecf1;color:#233447}
+body{margin:0;font:12px/1.58 "Microsoft YaHei","PingFang SC",sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,dl,dd,ol,ul{margin:0}
+ol,ul{padding:0;list-style:none}
+a{color:#315771;text-decoration:none;border-bottom:1px solid #b8c9d6}
+
+/* ============ 纸张与三等分折痕 ============ */
+@page{size:A4 landscape;margin:0}
+.sheet{width:297mm;height:210mm;display:grid;grid-template-columns:99mm 99mm 99mm;
+  background:#fff;margin:0 auto 16px;box-shadow:0 3px 16px #1b3a5c26;break-after:page;page-break-after:always}
+.sheet:last-child{break-after:auto;page-break-after:auto}
+.panel{width:99mm;height:210mm;padding:9mm 7mm 8mm;position:relative;overflow:hidden;
+  display:flex;flex-direction:column;background:#fff}
+.panel+.panel{border-left:1px dashed #b9c8d5}
+/* 折痕辅助线：位于 99mm 与 198mm，正反两面同位置 */
+.panel::after{content:"";position:absolute;top:0;bottom:0;right:0;width:1px;
+  background:linear-gradient(#cbd6e0 55%,transparent 0);background-size:1px 5px;opacity:.75}
+.panel:last-child::after{display:none}
+
+/* ============ 页眉页脚 ============ */
+.ph{display:flex;align-items:center;justify-content:space-between;gap:6px;
+  padding-bottom:4px;border-bottom:1.5px solid #1b3a5c;color:#315771;font-size:9px;letter-spacing:.6px;flex:none}
+.ph .dot{display:inline-block;width:5px;height:5px;background:#b03a2e;margin-right:5px;vertical-align:1px}
+.pf{margin-top:auto;padding-top:5px;border-top:1px solid #d7e0e8;display:flex;justify-content:space-between;
+  color:#8b9bab;font-size:8.5px;letter-spacing:.8px;flex:none}
+.pf b{font:700 10px Consolas,monospace;color:#1b3a5c}
+.wm{position:absolute;right:4mm;top:12mm;font:700 62px/1 Consolas,monospace;color:#eaf0f6;z-index:0;pointer-events:none}
+.panel>*{position:relative;z-index:1}
+
+/* ============ 标题 ============ */
+h1{font:700 21px/1.24 "SimSun","Songti SC",serif;color:#1b3a5c;letter-spacing:.5px;margin:8px 0 6px}
+h1 em{font:700 11px Consolas,monospace;color:#b03a2e;font-style:normal;margin-right:7px;vertical-align:2px}
+.kicker{font-size:9.5px;letter-spacing:1.6px;color:#4a7c8c;font-weight:700;margin:8px 0 2px}
+.lede{font-size:11px;color:#40586d;border-left:2px solid #b03a2e;padding-left:8px;margin-bottom:8px;line-height:1.6}
+.sect{font-size:9px;letter-spacing:1.6px;color:#1b3a5c;font-weight:700;margin:9px 0 4px;
+  display:flex;align-items:center;gap:6px}
+.sect::before{content:"";width:12px;height:2px;background:#b03a2e}
+
+/* ============ 条目 ============ */
+.item{position:relative;padding:6px 0 6px 9px;border-top:1px solid #e6ecf1}
+.item::before{content:"";position:absolute;left:0;top:9px;width:3px;height:3px;border-radius:50%;background:#b03a2e}
+.item .tag{font-size:8.5px;letter-spacing:1px;color:#8898a7}
+.item h2{font:700 13px/1.36 "SimSun","Songti SC",serif;color:#173853;margin:2px 0 3px}
+.item p{font-size:10.5px;line-height:1.62;color:#445564;text-align:justify}
+.item .src{font-size:8.5px;color:#93a3b1;margin-top:3px}
+.item a{border:0;color:#315771}
+
+/* ============ 封面 ============ */
+.cover{background:#1b3a5c;color:#fff;padding:9mm 7mm 8mm}
+.cover .ph{color:#c5d5e3;border-color:#7f9bb5}
+.cover .wm{color:#ffffff10;top:6mm;right:2mm;font-size:78px}
+.cover .brand{font-size:8.5px;letter-spacing:1.4px;color:#9fb8cd;margin-top:12px}
+.cover h1{color:#fff;font-size:27px;line-height:1.22;margin:5px 0 4px;letter-spacing:1px}
+.cover h1 em{color:#f0b9b3}
+.cover .q{font:700 44px/1 Consolas,monospace;color:#fff;margin:2px 0 8px}
+.cover .rule{width:34px;height:3px;background:#b03a2e;margin:0 0 9px}
+.cover .summary{font:13px/1.65 "SimSun","Songti SC",serif;color:#e6eef5;
+  background:#ffffff12;padding:8px 10px;border-left:2px solid #b03a2e}
+.cover .meta{display:flex;gap:10px;flex-wrap:wrap;font-size:9px;color:#a9c0d3;margin-top:8px}
+.cover .toc{margin-top:11px}
+.cover .toc .sect{color:#a9c0d3}
+.cover .toc .sect::before{background:#b03a2e}
+.tocblk{border-top:1px solid #ffffff2b;padding:6px 0 5px}
+.tocblk .th{display:flex;align-items:baseline;gap:7px;margin-bottom:3px}
+.tocblk .th b{font:700 11px Consolas,monospace;color:#f0b9b3}
+.tocblk .th span{font:700 12px "SimSun","Songti SC",serif;color:#fff}
+.tocblk li{font-size:9.5px;line-height:1.55;color:#d5e2ec;padding-left:9px;position:relative}
+.tocblk li::before{content:"";position:absolute;left:0;top:6px;width:3px;height:3px;background:#7f9bb5;border-radius:50%}
+.tocblk li b{color:#fff;font-weight:600}
+.cover .pf{color:#8fa9c0;border-color:#ffffff26}
+.cover .pf b{color:#fff}
+
+/* ============ 图标与装饰 ============ */
+.ic{width:13px;height:13px;flex:none;stroke-width:1.7}
+.ico{display:inline-flex;width:20px;height:20px;align-items:center;justify-content:center;
+  background:#eaf0f6;color:#1b3a5c;border-radius:50%;vertical-align:-5px;margin-right:6px}
+.ico.red{background:#fbecea;color:#b03a2e}
+.qcard{background:#f2f6f9;border-left:3px solid #1b3a5c;padding:7px 9px;font-size:10.5px;
+  line-height:1.62;color:#334a5e;margin-top:8px}
+.qcard b{color:#1b3a5c;display:block;font-size:9px;letter-spacing:1.2px;margin-bottom:2px}
+
+/* ============ 数据条 / 流程 / 时间线 ============ */
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#dbe4ec;margin:6px 0}
+.metrics div{background:#f5f8fa;padding:6px 5px;text-align:center}
+.metrics b{display:block;font:700 19px/1.1 Consolas,monospace;color:#1b3a5c}
+.metrics span{font-size:8px;color:#7c8e9d;line-height:1.4;display:block;margin-top:2px}
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin:3px 0 2px}
+.flow6{grid-template-columns:repeat(6,1fr)}
+.flow li{background:#eaf0f6;color:#24506b;font-size:8.5px;line-height:1.4;text-align:center;padding:5px 2px;position:relative}
+.flow li+li::before{content:"›";position:absolute;left:-4px;top:4px;color:#9db3c4;font-weight:700}
+.tl{position:relative;margin-top:4px;padding-left:13px}
+.tl::before{content:"";position:absolute;left:3px;top:5px;bottom:5px;width:1px;background:#d5e0e9}
+.tl li{position:relative;font-size:9.5px;line-height:1.5;padding:2.5px 0;color:#41576a}
+.tl li::before{content:"";position:absolute;left:-13px;top:8px;width:5px;height:5px;border-radius:50%;
+  background:#fff;border:1.5px solid #9db3c4}
+.tl li.key::before{background:#b03a2e;border-color:#b03a2e}
+.tl time{font:700 10px Consolas,monospace;color:#1b3a5c;margin-right:6px}
+.srcs li{font-size:9px;line-height:1.5;color:#52697c;padding:3px 0;border-bottom:1px solid #edf1f4}
+.srcs a{border:0;color:#315771}
+
+/* ============ 封底 ============ */
+.end{background:#f7f9fb}
+.end .callout{background:#1b3a5c;color:#fff;padding:10px 11px;margin:8px 0}
+.end .callout h2{color:#fff;font:700 15px/1.4 "SimSun","Songti SC",serif;margin-bottom:5px}
+.end .callout p{font-size:10px;line-height:1.65;color:#d8e5ef}
+.end .three li{padding:6px 0;border-top:1px solid #e1e8ee;display:flex;gap:8px}
+.end .three b{font:700 11px Consolas,monospace;color:#b03a2e;flex:none}
+.end .three span{font-size:10.5px;line-height:1.6;color:#3b5164}
+
+/* ============ 打印 ============ */
+@media print{
+  html,body{background:#fff}
+  .sheet{margin:0;box-shadow:none}
+  .panel,.cover{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+
+
+<main>
+<!-- ===================== 正面 ===================== -->
+<div class="sheet" aria-label="正面：封面目录、管理动态、专题研究">
+  <!-- 01 封面 + 目录 -->
+  <section class="panel cover">
+    <div class="ph"><span><i class="dot"></i>数据治理动态</span><span>2026 Q3</span></div>
+    <div class="wm">01</div>
+    <div class="brand">中央国债登记结算有限责任公司 · 数据与标准部</div>
+    <h1>数据治理动态季报</h1>
+    <div class="q">2026 · Ⅲ</div>
+    <div class="rule"></div>
+    <p class="summary">制度供给与运行载体同季落地，数据治理重心由“管好数据”转向“用好数据”。</p>
+    <div class="toc">
+      <div class="sect">本期目录</div>
+      <div class="tocblk">
+        <div class="th"><b>01</b><span>管理动态</span></div>
+        <ul>
+          <li><b>登记指引</b>　《数据产权登记工作指引（试行）》印发</li>
+          <li><b>两项国标</b>　数据资产分类与登记标准发布</li>
+          <li><b>测试数据</b>　应用软件测试数据设计指南发布</li>
+        </ul>
+      </div>
+      <div class="tocblk">
+        <div class="th"><b>02</b><span>本季度主要关注问题 · 专题研究</span></div>
+        <ul>
+          <li><b>模型建设</b>　三套主流建模体系比较与选型</li>
+          <li><b>本体落地</b>　上海银行小切口切入、双本体并行</li>
+          <li><b>治理升级</b>　存量复用与语义层补充</li>
+        </ul>
+      </div>
+      <div class="tocblk">
+        <div class="th"><b>03</b><span>行业新闻洞察</span></div>
+        <ul>
+          <li><b>公共数据</b>　示范场景新增 50 个，部省协同增强</li>
+          <li><b>用数规则</b>　语义统一与高质量数据集成为抓手</li>
+          <li><b>专家观点</b>　AI 基座不在算力堆叠，治理需同步</li>
+        </ul>
+      </div>
+    </div>
+    <div class="pf"><span>数据与标准部 编</span><b>01 / 06</b></div>
+  </section>
+
+  <!-- 02 管理动态 -->
+  <section class="panel">
+    <div class="ph"><span><i class="dot"></i>数据治理动态</span><span>2026 Q3</span></div>
+    <div class="wm">02</div>
+    <h1>管理动态</h1>
+    <p class="lede">本季三项制度集中落地，分别回答“权利怎么确、资产怎么记、测试数据怎么用”。</p>
+
+    <div class="sect">本期要闻</div>
+    <article class="item">
+      <div class="tag"><span class="ico"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h4"/><path d="M9 12h6M9 16h6"/></svg></span>登记指引 · 7 月 1 日印发</div>
+      <h2>《数据产权登记工作指引（试行）》印发</h2>
+      <p>指引从登记对象、类型、流程、审查标准、效力和系统六方面统一口径，明确自愿申请与五类登记，为权属确认提供统一依据。</p>
+    </article>
+    <article class="item">
+      <div class="tag"><span class="ico"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 2l8 5v10l-8 5-8-5V7z"/><path d="M12 7v10M8.5 9.5h7M8.5 14.5h7"/></svg></span>国家标准 · 9 月 1 日实施</div>
+      <h2>数据资产分类与登记两项国家标准发布</h2>
+      <p>分类标准设置 3 个小类、15 个细类；登记指南规范初始、变更、注销三个环节，并对资产台账与会计账簿提出要求。</p>
+    </article>
+    <article class="item">
+      <div class="tag"><span class="ico red"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>金融行业标准 · 9 月 19 日实施</div>
+      <h2>《金融业应用软件测试数据设计指南》发布</h2>
+      <p>《金融业应用软件测试数据设计指南》覆盖定义、设计、准备、使用、销毁、归档与度量，供开发、测试和数据管理人员使用。</p>
+    </article>
+    <div class="qcard"><b>编者按</b>规则密集出台，重点是把外部核验与内部台账的口径先对齐。</div>
+    <div class="pf"><span>第一部分 · 管理动态</span><b>02 / 06</b></div>
+  </section>
+
+  <!-- 03 专题研究 -->
+  <section class="panel">
+    <div class="ph"><span><i class="dot"></i>数据治理动态</span><span>2026 Q3</span></div>
+    <div class="wm">03</div>
+    <h1>专题研究：AI 时代的数据治理升级</h1>
+    <p class="lede">两篇调研分别聚焦企业级数据模型建设与本体建模落地，共同指向复用存量、试点先行、分步迭代。</p>
+
+    <div class="sect">本期要闻</div>
+    <article class="item">
+      <div class="tag">专题一 · 产品中心联合调研</div>
+      <h2>AI 时代企业级数据模型建设调研报告</h2>
+      <p>覆盖工银科技、信通院、中电金信、数语科技，比较 IBM 分层模型、华为 R1—R5 架构与本体论语义建模三套体系。三套方案无绝对最优，建议复用存量、分域试点。</p>
+    </article>
+    <article class="item">
+      <div class="tag">专题二 · 上海银行实践</div>
+      <h2>上海银行本体建设调研报告</h2>
+      <p>产品中心会同金科公司 8 月 28 日赴上海银行访谈。其“小切口切入、双本体并行、逐步推广”路径，以业务本体与技术本体打通业务知识到系统实现。</p>
+    </article>
+    <article class="item">
+      <div class="tag">调研结论 · 实施建议</div>
+      <h2>调研提出本体建设四项实施建议</h2>
+      <p>优先选择痛点明确、非核心高风险场景切入；同步规划业务与技术本体并建立映射；建立业务深度参与的评审机制；核心资金类、审批类动作暂不开放自动执行。</p>
+    </article>
+
+    <div class="sect">治理升级路径</div>
+    <ol class="flow flow6"><li>实体模型</li><li>元数据</li><li>数据标准</li><li>数据质量</li><li>数据集</li><li>知识库</li></ol>
+    <div class="qcard"><b>编者按</b>建模与本体两条调研共同指向一条务实路径：不推倒重来，在存量治理成果上补语义层。</div>
+    <div class="pf"><span>第二部分 · 专题研究</span><b>03 / 06</b></div>
+  </section>
+</div>
+
+<!-- ===================== 反面 ===================== -->
+<div class="sheet" aria-label="反面：行业新闻洞察、时间节点与出处、封底">
+  <!-- 04 行业新闻洞察 -->
+  <section class="panel">
+    <div class="ph"><span><i class="dot"></i>数据治理动态</span><span>2026 Q3</span></div>
+    <div class="wm">04</div>
+    <h1>行业新闻洞察</h1>
+    <p class="lede">供给端扩容与用数规则调整同时发生，行业关注点从规则协调转向赋能增长。</p>
+
+    <div class="sect">本期要闻</div>
+    <article class="item">
+      <div class="tag"><span class="ico"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>公共数据 · 8 月 25 日</div>
+      <h2>示范场景新增 50 个，组织方式出现部省协同</h2>
+      <p>第五批“跑起来”清单覆盖 23 个重点方向，12 个部门与地方首次参与，按“一数一源、一源多用”推进。</p>
+    </article>
+    <article class="item">
+      <div class="tag"><span class="ico red"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span>区域合作 · 7 月 25—29 日</div>
+      <h2>APEC 数字周首次单列数据议题</h2>
+      <p>区域合作由侧重隐私与跨境规则的“管好数据”，拓展至覆盖供给、流通、应用全过程的“用好数据”。</p>
+    </article>
+    <article class="item">
+      <div class="tag"><span class="ico"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>专家观点 · 地方动态</div>
+      <h2>金融 AI 基座重在高质量数据与可信治理</h2>
+      <p>蒋昌俊提出基座不是算力堆叠；张健华建议先明确业务问题，将模型幻觉、算法黑箱纳入治理视野。山东、浙江数据集团相继揭牌。</p>
+    </article>
+    <div class="qcard"><b>编者按</b>公共数据供给与用数规则同步演进，专家提醒治理力度要跟上模型应用速度。</div>
+    <div class="pf"><span>第三部分 · 行业新闻洞察</span><b>04 / 06</b></div>
+  </section>
+
+  <!-- 05 时间节点与出处 -->
+  <section class="panel">
+    <div class="ph"><span><i class="dot"></i>数据治理动态</span><span>2026 Q3</span></div>
+    <div class="wm">05</div>
+    <h1>时间节点与出处</h1>
+    <p class="lede">本季需记住的施行、发布与上线日期，按时间顺序排列。</p>
+
+    <div class="sect">关键时间节点</div>
+    <ol class="tl">
+      <li><time>7.01</time>《数据产权登记工作指引（试行）》印发</li>
+      <li><time>7.04</time>指引对外公布</li>
+      <li><time>7.11</time>银行界署名解读提出三重角色</li>
+      <li><time>8.25</time>第五批公共数据示范场景发布</li>
+      <li class="key"><time>9.01</time>数据资产分类与登记两项国标实施</li>
+      <li class="key"><time>9.11</time>国家数据产权登记系统上线试运行</li>
+      <li><time>9.19</time>金融测试数据行业指南发布并实施</li>
+    </ol>
+
+    <div class="sect">主要出处</div>
+    <ul class="srcs">
+      <li><a href="https://www.nda.gov.cn/sjj/zwgk/tzgg/0703/20260703230745065425855_pc.html">国家数据局｜数据产权登记工作指引（试行）</a>　2026-07-04</li>
+      <li><a href="https://www.nda.gov.cn/sjj/swdt/xwfb/0911/20260911171614017938821_pc.html">国家数据局｜登记服务系统上线试运行</a>　2026-09-11</li>
+      <li>市场监管总局、国家标准委｜GB/T 47949—2026、GB/T 47950—2026　2026-07-02</li>
+      <li>中国人民银行｜JR/T 0363—2026 金融业应用软件测试数据设计指南　2026-09-19</li>
+      <li><a href="https://www.nda.gov.cn/sjj/swdt/xwfb/0825/20260825221943908355266_pc.html">国家数据局｜第五批公共数据示范场景清单</a>　2026-08-25</li>
+      <li><a href="https://www.nda.gov.cn/sjj/zwgk/zjjd/0711/20260711135747323786536_pc.html">杨兵兵｜银行应用观点</a>　2026-07-11</li>
+    </ul>
+    <div class="pf"><span>出处以公开原文为准</span><b>05 / 06</b></div>
+  </section>
+
+  <!-- 06 封底 -->
+  <section class="panel end">
+    <div class="ph"><span><i class="dot"></i>数据治理动态</span><span>2026 Q3</span></div>
+    <div class="wm">06</div>
+    <h1>三句话看本季</h1>
+    <div class="callout">
+      <h2>制度供给与运行载体在同一季度完成衔接。</h2>
+      <p>登记指引印发两个月后，国家登记系统上线试运行，首批三家交易所办理，首日公示 56 份凭证。</p>
+    </div>
+    <ol class="three">
+      <li><b>01</b><span>数据资产登记与数据产权登记分属不同制度序列，互为支撑而非相互替代。</span></li>
+      <li><b>02</b><span>企业级建模无绝对最优选型，宜复用存量、分域试点、分步迭代。</span></li>
+      <li><b>03</b><span>本体建设以可控性为前提，在存量治理成果上补充语义层，不推倒重来。</span></li>
+    </ol>
+    <div class="pf"><span>中央国债登记结算有限责任公司 · 数据与标准部</span><b>06 / 06</b></div>
+  </section>
+</div>
+</main>
+</body>
+</html>

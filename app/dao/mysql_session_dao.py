@@ -863,10 +863,55 @@ class SessionDAO:
                     for r in rows
                 ]
 
+    async def list_files_by_user(self, user_id: str) -> list[dict]:
+        """查询某用户各会话生成的文件（最新在前）。
+
+        可见性对齐 upload_files：会话未删除、文件绑定到某轮问答且该轮
+        消息未被逻辑删除。返回键名与上传文件列表保持一致，path/url 供
+        前端按持久化/沙箱地址下载。
+        """
+        async with self.pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    "SELECT sf.id, sf.session_id, sf.message_id, "
+                    "sf.message_pair_id, sf.name, sf.path, sf.url, sf.size, "
+                    "sf.media_type, sf.created_at "
+                    "FROM session_files sf "
+                    "JOIN sessions s ON s.session_id = sf.session_id "
+                    "WHERE s.user_id = %s AND s.deleted_at IS NULL "
+                    "AND sf.message_pair_id IS NOT NULL "
+                    "AND EXISTS (SELECT 1 FROM messages m "
+                    "WHERE m.session_id = sf.session_id "
+                    "AND m.message_pair_id = sf.message_pair_id "
+                    "AND m.deleted_at IS NULL) "
+                    "ORDER BY sf.id DESC",
+                    (user_id,),
+                )
+                rows = await cur.fetchall()
+                await conn.commit()
+                return [
+                    {
+                        "session_file_id": r["id"],
+                        "session_id": r["session_id"],
+                        "message_id": r.get("message_id"),
+                        "message_pair_id": r.get("message_pair_id"),
+                        "filename": r["name"],
+                        "path": r.get("path"),
+                        "url": r.get("url"),
+                        "media_type": r["media_type"],
+                        "file_size": r["size"],
+                        "created_at": r["created_at"].strftime(
+                            "%Y-%m-%d %H:%M:%S.%f"
+                        )[:-3]
+                        if hasattr(r.get("created_at"), "strftime")
+                        else r.get("created_at"),
+                    }
+                    for r in rows
+                ]
+
     # ================================================================
     # AgentScope 原生接口
     # ================================================================
-
     async def get_session(
         self,
         user_id: str,
