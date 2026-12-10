@@ -19,15 +19,12 @@ class Intent(BaseModel):
         query: 该意图对应的子查询（已针对该意图具体化）
         params: 额外参数（预留）
         agent: 该意图绑定的智能体 id（由 intent_config 映射填充）
-        confidence: 模型对该意图的把握程度（0-1）。缺省 1.0 保持旧行为，
-            仅当模型显式给出低置信且命中判据时才触发澄清
     """
     id: str
     query: str
     params: Dict = Field(default_factory=dict)
     # agent 由配置层在识别后回填，LLM 不直接输出
     agent: Optional[str] = None
-    confidence: float = 1.0
 
 
 class IntentResult(BaseModel):

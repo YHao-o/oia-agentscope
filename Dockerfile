@@ -1,4 +1,4 @@
-ARG PYTHON_BASE_IMAGE=registry.ccdc.cn:5000/python:3.13-slim
+ARG PYTHON_BASE_IMAGE=registry.ccdc.cn:5000/library/python:3.13-slim-tools-ppt
 
 # ---- 构建阶段：仅使用随项目分发的离线 wheel ----
 FROM ${PYTHON_BASE_IMAGE} AS builder
@@ -18,7 +18,7 @@ RUN python -m pip install \
 # ---- 运行阶段 ----
 FROM ${PYTHON_BASE_IMAGE}
 
-LABEL maintainer="zhengxiaodu"
+LABEL maintainer="yuanhao"
 
 # Debian 13 (trixie) / amd64 的 docker.io、docker-cli 及递归运行依赖。
 # dpkg 一次性解包并配置全部本地文件，构建期间不会访问 Debian 软件源。

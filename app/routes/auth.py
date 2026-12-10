@@ -366,9 +366,7 @@ async def update_password(request: Request, body: UpdatePasswordRequest, user: d
     jwt_token = await _require_jwt_from_header(request)
     result = await update_password_via_mng(jwt_token, body.old_password, body.new_password,body.repeat_new_password)
     if not result.get("success"):
-        return error_response(
-            result.get("code") or 400, result.get("message", "修改密码失败")
-        )
+        return error_response(400, result.get("message", "修改密码失败"))
     return await _build_update_response(request, user, {})
 
 

@@ -65,11 +65,8 @@ def _estimate_tokens(content: str) -> int:
 
 
 def _compute_ttft_marker(event_type: str) -> bool:
-    """判断事件类型是否是首个模型输出正文（TTFT 终点）。
-
-    summary 是链路结束后的汇总事件，不是模型首 token，不纳入 TTFT。
-    """
-    return event_type == "TEXT_BLOCK_DELTA"
+    """判断某事件类型是否是首个用户可见内容事件（用于 TTFT 计时）。"""
+    return event_type in ("TEXT_BLOCK_DELTA", "summary")
 
 
 # 编排链路 error 事件的统一前端兜底文案（原始错误信息只进日志）
@@ -836,8 +833,8 @@ def create_model_from_config(model_config: dict, message_pair_id: str = ""):
             stream=True,
             parameters=OpenAIChatModel.Parameters(**parameters),
             context_size=context_size,
-            # vLLM 部署的 Qwen3 等模型默认开启 thinking，这里显式开启并指定
-            # 推理强度 high，通过 extra_body 透传 chat_template_kwargs 到请求体
+            # vLLM 部署的 Qwen3 等模型默认开启 thinking，显式关闭，
+            # 通过 extra_body 透传 chat_template_kwargs 到请求体
             extra_body={"chat_template_kwargs": {"enable_thinking": True,"reasoning_effort":"high"}},
             **({"client_kwargs": client_kwargs} if client_kwargs else {}),
         )
@@ -1052,8 +1049,6 @@ async def generate_response(
     # 与 assistant 行的落库时刻（回答结束）区分开；格式与落库 now_str 一致
     round_start_str = datetime.now(_BEIJING_TZ).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
     ttft_ms = None
-    # TTFT 起点：首个业务模型调用（MODEL_CALL_START）的事件到达时刻
-    ttft_started_at = None
     aborted_at_ms = None
 
     # ② 快照工作目录（用于结束后检测新文件：{路径: (mtime, size)} 签名，
@@ -1231,14 +1226,6 @@ async def generate_response(
                     except Exception:
                         payload = None
                 event_type = payload.get("type", "") if payload else ""
-                # TTFT 口径：首个业务模型调用开始 → 首个正文增量到达。
-                # 起点不取 t0，避免把工作区准备/意图识别/上传同步算进模型首字；
-                # summary 是结束后的汇总，不作为首 token。
-                if ttft_ms is None:
-                    if event_type == "MODEL_CALL_START" and ttft_started_at is None:
-                        ttft_started_at = time.perf_counter()
-                    elif ttft_started_at is not None and _compute_ttft_marker(event_type):
-                        ttft_ms = int((time.perf_counter() - ttft_started_at) * 1000)
 
                 if event_type == "input_llm_403":
                     # 输入围栏命中（预检与意图链路并行执行，编排层汇合检查
@@ -1336,6 +1323,9 @@ async def generate_response(
                 # 解析事件：提取 summary 收集输出 + 检测 CUSTOM_COMPONENT 并转发
                 if payload is not None:
                     try:
+                        if ttft_ms is None and _compute_ttft_marker(event_type):
+                            ttft_ms = int((time.perf_counter() - t0) * 1000)
+
                         if event_type == "summary":
                             final_output_parts.append(payload.get("content", ""))
 

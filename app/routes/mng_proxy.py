@@ -122,7 +122,9 @@ _MNG_WHITELIST: dict[str, tuple[str, str]] = {
     # 系统反馈：提交 + 附件上传（见 mng《系统反馈接口文档》）
     "feedback.add": ("POST", "/api/feedbacks"),
     "feedback.attachments": ("POST", "/api/feedbacks/attachments"),
-    "notifications.public.list": ("POST", "/api/notifications/public/list"),
+    # 通知：列表 + 标记已读
+    "notifications.public.list": ("GET", "/api/notifications/public/list"),
+    "notifications.public.read": ("POST", "/api/notifications/public/read"),
 }
 
 # 附件上传可能较大（单文件 100MB / 总 100MB），超时放宽到 120s

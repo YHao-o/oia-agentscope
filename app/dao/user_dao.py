@@ -326,20 +326,16 @@ async def update_password_via_mng(jwt_token: str, old_password: str, new_passwor
                     body.get("message") or body.get("msg") or body.get("detail")
                     if isinstance(body, dict) else None
                 ) or "修改密码失败"
-                code = (body.get("code") if isinstance(body, dict) else None) or resp.status_code
                 logger.warning(
-                    f"[user_dao] mng 修改密码返回非 200: {resp.status_code} "
-                    f"code={code} message={msg}"
+                    f"[user_dao] mng 修改密码返回非 200: {resp.status_code} message={msg}"
                 )
-                return {"success": False, "message": msg, "code": code}
+                return {"success": False, "message": msg}
 
             body = resp.json()
             if body.get("code") != 200:
                 msg = body.get("message") or body.get("msg") or "修改密码失败"
-                logger.warning(
-                    f"[user_dao] mng 修改密码业务失败: code={body.get('code')} message={msg}"
-                )
-                return {"success": False, "message": msg, "code": body.get("code")}
+                logger.warning(f"[user_dao] mng 修改密码业务失败: {msg}")
+                return {"success": False, "message": msg}
             return {"success": True}
     except Exception as e:
         logger.exception(f"[user_dao] 调用 mng 修改密码服务失败: {e}")

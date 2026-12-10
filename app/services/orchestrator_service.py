@@ -60,20 +60,6 @@ from app.services.workspace_assembler import (
 
 logger = logging.getLogger(__name__)
 
-# 低置信澄清固定文案：既下发给前端，也用于冷却判断（上一条助手消息
-# 与本文案一致时不再重复追问，避免同一问题反复澄清）。
-CLARIFICATION_QUESTION = (
-    "我还不太确定你的具体需求。请补充一下：你想了解哪方面的内容，"
-    "或希望我完成什么任务？"
-)
-
-# 依赖线索词：多意图被判定为"可并行"但子查询里出现这些词时，说明后一步
-# 依赖前一步结果，强行并行会拿不到数据；此时降级为固定顺序串行执行。
-_DEPENDENCY_MARKERS = (
-    "根据上述", "基于上述", "基于上面", "根据上面", "用上述", "用上面的",
-    "上一步", "前面的结果", "刚才的结果", "再用", "然后把", "接着把",
-)
-
 
 @contextmanager
 def _noop_ctx() -> Iterator[None]:
@@ -192,18 +178,10 @@ class OrchestratorService:
         # 编排器参数仍从 intent_config.yml 读取一次（这些属于系统级配置，不变）
         raw_intent_config = load_intent_config(INTENT_CONFIG_PATH)
         orchestrator_cfg = raw_intent_config.get("orchestrator", {})
-        clarify_cfg = raw_intent_config.get("clarification") or {}
-        try:
-            clarify_threshold = float(clarify_cfg.get("min_confidence", 0.5))
-        except (TypeError, ValueError):
-            clarify_threshold = 0.5
         orchestrator_params = {
             "parallel_timeout": orchestrator_cfg.get("parallel_timeout", 60),
             "pipeline_step_timeout": orchestrator_cfg.get("pipeline_step_timeout", 60),
             "react_max_steps": orchestrator_cfg.get("react_max_steps", 8),
-            # 低置信澄清：缺省开启，阈值 0.5；配置缺失时用默认值保持可用
-            "clarify_enabled": bool(clarify_cfg.get("enabled", True)),
-            "clarify_min_confidence": clarify_threshold,
         }
         # 显式触发智能体（系统级配置，读取一次）
         explicit_only_agents = raw_intent_config.get("explicit_only_agents") or []
@@ -253,10 +231,6 @@ class OrchestratorService:
                 think_model_config=self._intent_model_cfg,
                 think_prompt=self._think_prompt,
                 max_steps=self._orchestrator_params["react_max_steps"],
-                # 单步动作超时：与流水线步骤一致，避免 ReAct 中智能体挂起拖死整轮
-                step_timeout=self._orchestrator_params.get(
-                    "pipeline_step_timeout", 60.0
-                ),
             )
         else:  # parallel (default)
             return ParallelOrchestrator(
@@ -346,62 +320,6 @@ class OrchestratorService:
             if role in ("user", "assistant") and content:
                 history.append({"role": role, "content": content})
         return history
-
-    @staticmethod
-    def _clarification_question(
-        intents: List[Intent],
-        history: Optional[List[dict]] = None,
-        has_upload: bool = False,
-        enabled: bool = True,
-        min_confidence: float = 0.5,
-    ) -> Optional[str]:
-        """判断是否需要先澄清：仅「单意图 + general_chat + 低置信」才追问。
-
-        保守判据（宁可少问，不打断正常对话）：
-        - 多意图不澄清，避免打断组合任务
-        - 非 general_chat 不澄清，有明确意图就直接执行
-        - 带上传文件不澄清，文件本身已提供上下文
-        - 上一条助手消息已是同一追问时不重复，避免死循环
-        """
-        if not enabled or has_upload or len(intents) != 1:
-            return None
-        intent = intents[0]
-        if intent.id != "general_chat":
-            return None
-        confidence = getattr(intent, "confidence", 1.0)
-        if confidence is None:
-            confidence = 1.0
-        if confidence >= min_confidence:
-            return None
-        if history:
-            last_assistant = next(
-                (m for m in reversed(history) if m.get("role") == "assistant"),
-                None,
-            )
-            if (
-                last_assistant
-                and str(last_assistant.get("content", "")).strip()
-                == CLARIFICATION_QUESTION
-            ):
-                return None
-        return CLARIFICATION_QUESTION
-
-    @staticmethod
-    def _downgrade_unsafe_parallel(relation: str, intents: List[Intent]) -> str:
-        """多意图被判 independent 但子查询含依赖线索时，降级为固定顺序串行。
-
-        并行执行时后一步拿不到前一步结果，靠规则线索兜住这类误判；
-        只降级不改顺序，行为等价于流水线，不会丢任务。
-        """
-        if relation != "independent" or len(intents) < 2:
-            return relation
-        joined = " ".join((intent.query or "") for intent in intents)
-        if any(marker in joined for marker in _DEPENDENCY_MARKERS):
-            logger.info(
-                "[OrchestratorService] 多意图含依赖线索，parallel 降级为 pipeline"
-            )
-            return "related_fixed"
-        return relation
 
     async def build_and_cache_user_config(
         self,
@@ -1040,52 +958,6 @@ class OrchestratorService:
             "type": "intent_step", "phase": "orchestration", "status": "started",
             "message": "正在决策编排策略...",
         })
-
-        # ⑤.1 低置信澄清：模型拿不准时先追问，不静默走通用问答。
-        # 上一条助手消息已是同一追问时冷却，避免同一问题反复澄清。
-        # 放在编排 started 之后，保证前端"识别→编排"进度事件始终成对出现。
-        clarify_question = self._clarification_question(
-            intents,
-            history=history,
-            has_upload=skip_rewrite,
-            enabled=self._orchestrator_params.get("clarify_enabled", True),
-            min_confidence=self._orchestrator_params.get(
-                "clarify_min_confidence", 0.5
-            ),
-        )
-        if clarify_question:
-            logger.info(
-                "[OrchestratorService] 意图置信度不足触发澄清 session=%s intents=%s",
-                session_id,
-                [(i.id, getattr(i, "confidence", None)) for i in intents],
-            )
-            # 澄清不执行智能体，但仍需汇合输入围栏预检，避免 403 输入被漏拦
-            if input_probe_task is not None and await input_probe_task:
-                yield self._event({"type": "input_llm_403"})
-                return
-            yield self._event({
-                "type": "intent_step", "phase": "orchestration", "status": "done",
-                "skipped": "clarification",
-            })
-            # 保持前端进度闭环：仍下发 intents_recognized，再做澄清收尾
-            yield self._event({
-                "type": "intents_recognized",
-                "intents": [
-                    {"id": i.id, "agent": i.agent, "query": i.query}
-                    for i in intents
-                ],
-                "relation": "independent",
-            })
-            yield self._event({
-                "type": "intent_clarification",
-                "question": clarify_question,
-                "confidence": getattr(intents[0], "confidence", None),
-                "intents": [i.id for i in intents],
-            })
-            # 复用 summary 承载澄清问题：前端按普通回答展示，落库路径不变
-            yield self._event({"type": "summary", "content": clarify_question})
-            return
-
         with self._span(
             langfuse_service, "intent-orchestration",
             {"intents_count": len(intents)},
@@ -1105,10 +977,6 @@ class OrchestratorService:
                     logger.exception("[OrchestratorService] 意图编排失败，降级为 independent")
                     relation, execution_order, orch_prompts = "independent", [], {}
                     _orch_extra = {"degraded": True, "reason": type(e).__name__, "detail": str(e)[:500]}
-            # 规则兜底：独立但子查询含依赖线索时降级为串行，避免并行拿不到前序结果
-            relation = self._downgrade_unsafe_parallel(relation, intents)
-            if relation == "related_fixed" and not _orch_extra:
-                _orch_extra = {"downgraded": "dependency-marker"}
             _safe_update_span(orch_span, {
                 "relation": relation, "execution_order": execution_order,
                 "prompts": orch_prompts, **_orch_extra,

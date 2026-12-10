@@ -20,7 +20,7 @@ from agentscope.state import AgentState
 from agentscope.tool import Toolkit
 
 from app.agents.base import AgentDefinition
-from app.intent.rewriter import get_current_date_str
+from app.intent.rewriter import _get_current_date_str
 from app.utils.task_completion_guard import TASK_COMPLETION_GUIDANCE, TaskCompletionGuard
 logger = logging.getLogger(__name__)
 
@@ -427,7 +427,7 @@ class AgentRegistry:
         runtime_system_prompt = f"""
 # 当前时间
 
-当前时间：{get_current_date_str()}。
+当前时间：{_get_current_date_str()}。
 涉及“今天”“本周”“最近”等时间表述时，以此为准。
 
 # 工作目录与历史文件
