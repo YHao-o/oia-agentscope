@@ -20,7 +20,7 @@ from agentscope.state import AgentState
 from agentscope.tool import Toolkit
 
 from app.agents.base import AgentDefinition
-from app.intent.rewriter import _get_current_date_str
+from app.intent.rewriter import get_current_date_str
 from app.utils.task_completion_guard import TASK_COMPLETION_GUIDANCE, TaskCompletionGuard
 logger = logging.getLogger(__name__)
 
@@ -357,15 +357,34 @@ class AgentRegistry:
         # 翻找物理存在但本轮未启用的技能文件；保留原有技能目录约定。
         skill_dir_guidance = (
             "# 技能使用约束\n"
-            "当需要调用技能时，必须在 /workspace/skills 目录下找到该技能的"
-            "说明文件 SKILL.md 并阅读，阅读完成后才能继续执行。"
+            "只要用户任务与某个技能的适用范围相关（如翻译、文档处理、表格、"
+            "图表、写作等），必须先读取该技能 /workspace/skills/<技能名>/SKILL.md，"
+            "再按其方法执行；禁止跳过技能直接用通用能力作答。\n"
             "技能说明只读，禁止修改。只有函数列表中已注册对应工具的技能才可使用；"
             "目录中存在但函数列表无对应工具的技能"
-            "（如本轮未启用的联网搜索）一律不可用，禁止翻找或执行其脚本。"
-            "无需使用技能的纯问候或普通回答，不读取技能目录。"
+            "（如本轮未启用的联网搜索）一律不可用，禁止翻找或执行其脚本。\n"
+            "仅当用户输入是纯问候、寒暄或明确与所有技能都无关的闲聊时，"
+            "才可不读取技能目录。"
             if bound_skill_names
             else ""
         )
+
+        # 用户本轮通过前端「/」菜单显式选择的技能（区别于智能体默认绑定与
+        # search_enabled 自动追加的 bocha_search）：必须强提示模型优先使用，
+        # 否则模型会把它们当作可选参考直接跳过。
+        selected_skill_guidance = ""
+        explicit_selected = sorted(
+            n for n in self._extra_skill_names if n != "bocha_search"
+        )
+        if explicit_selected:
+            listed = "、".join(explicit_selected)
+            selected_skill_guidance = (
+                "# 本轮用户显式选择的技能\n"
+                f"用户本轮已显式选择以下技能，必须优先使用：{listed}。\n"
+                "执行前先读取 /workspace/skills/<技能名>/SKILL.md 了解用法，"
+                "再按其指引完成任务；不得跳过已选技能直接用通用能力作答。"
+                "已选技能说明只读，禁止修改。"
+            )
 
         if session_id:
             workspace_dir = f"/data/workspaces/{session_id}"
@@ -408,7 +427,7 @@ class AgentRegistry:
         runtime_system_prompt = f"""
 # 当前时间
 
-当前时间：{_get_current_date_str()}。
+当前时间：{get_current_date_str()}。
 涉及“今天”“本周”“最近”等时间表述时，以此为准。
 
 # 工作目录与历史文件
@@ -451,7 +470,13 @@ class AgentRegistry:
                 "# 当前智能体的专业职责与工具规则\n\n" + professional_prompt
             )
         prompt_parts.extend(
-            [runtime_system_prompt, external_info_guidance, skill_dir_guidance,TASK_COMPLETION_GUIDANCE]
+            [
+                runtime_system_prompt,
+                external_info_guidance,
+                skill_dir_guidance,
+                selected_skill_guidance,
+                TASK_COMPLETION_GUIDANCE,
+            ]
         )
         return "\n\n".join(part for part in prompt_parts if part)
 

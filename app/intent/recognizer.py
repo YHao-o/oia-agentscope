@@ -8,8 +8,15 @@ from openai import AsyncOpenAI
 
 from app.intent.llm_client import chat_complete, create_async_client, extract_json
 from app.intent.models import Intent, IntentConfig, IntentResult
+from app.intent.rewriter import get_current_date_str
 
 logger = logging.getLogger(__name__)
+
+# 单轮最大意图数：超出部分截断，防止模型一次拆出过多任务导致并发/计费失控
+MAX_INTENTS_PER_TURN = 6
+
+# 未知意图 id 降级时赋予的低置信度：低于澄清阈值，触发澄清而非静默回答
+UNKNOWN_INTENT_CONFIDENCE = 0.3
 
 
 def load_intent_config(config_path: str) -> dict:
@@ -118,8 +125,10 @@ class IntentRecognizer:
         history: Optional[List[dict]],
         file_context: Optional[str] = None,
     ) -> str:
-        """拼接意图识别 prompt（填 {{intents}} + 历史上下文 + 文件清单 + 用户输入）。"""
+        """拼接意图识别 prompt（填 {{intents}} + 当前时间 + 历史上下文 + 文件清单 + 用户输入）。"""
         prompt = self._recognition_prompt.replace("{{intents}}", self._intents_desc)
+        # 注入当前时间：改写被跳过或漏改时间代词时，识别阶段仍有时间基准
+        prompt = prompt.replace("{{current_date}}", get_current_date_str())
 
         user_msg = f"【用户输入】\n{user_input}"
         if history:
@@ -154,24 +163,73 @@ class IntentRecognizer:
         return data, {"system_prompt": system_prompt, "user_prompt": user_prompt}
 
     def _parse_intents(self, data: dict, original_query: str) -> List[Intent]:
-        """将 LLM 输出解析为 Intent 列表，回填 agent 映射。"""
-        raw_intents = data.get("intents", [])
+        """将 LLM 输出解析为 Intent 列表，回填 agent 与置信度。
+
+        容错策略：非法条目跳过；同 (id, query) 去重；超过上限截断；
+        未知 id 降级 general_chat 并压低置信度（交给上层澄清判据）。
+        """
+        raw_intents = data.get("intents", []) if isinstance(data, dict) else []
+        if not isinstance(raw_intents, list):
+            raw_intents = []
+
         intents: List[Intent] = []
+        seen = set()
         for item in raw_intents:
-            intent_id = item.get("id", "general_chat")
-            intent_id = self._normalize_intent_id(intent_id)
+            if not isinstance(item, dict):
+                continue
+            raw_id = item.get("id") or "general_chat"
+            if not isinstance(raw_id, str):
+                raw_id = "general_chat"
+            intent_id = self._normalize_intent_id(raw_id)
+            confidence = self._coerce_confidence(item.get("confidence"))
+            if intent_id != raw_id:
+                # 未知 id：不静默当正常意图处理，压低置信度交给澄清判据
+                confidence = min(confidence, UNKNOWN_INTENT_CONFIDENCE)
+
+            query = item.get("query") or original_query
+            if not isinstance(query, str):
+                query = original_query
+            key = (intent_id, query.strip())
+            if key in seen:
+                logger.info("[IntentRecognizer] 去重重复意图: %s", key)
+                continue
+            seen.add(key)
+
             intent_config = self._intent_map.get(intent_id)
+            params = item.get("params")
             intents.append(Intent(
                 id=intent_id,
-                query=item.get("query", original_query),
-                params=item.get("params", {}),
+                query=query,
+                params=params if isinstance(params, dict) else {},
                 agent=intent_config.agent if intent_config else "general_agent",
+                confidence=confidence,
             ))
+            if len(intents) >= MAX_INTENTS_PER_TURN:
+                logger.warning(
+                    "[IntentRecognizer] 意图数量超过上限 %d，截断剩余条目",
+                    MAX_INTENTS_PER_TURN,
+                )
+                break
+
         if not intents:
             intents.append(Intent(
                 id="general_chat", query=original_query, agent="general_agent",
             ))
         return intents
+
+    @staticmethod
+    def _coerce_confidence(value) -> float:
+        """把 LLM 给出的置信度规整到 0-1；缺失/非法时返回 1.0（保持旧行为）。"""
+        if isinstance(value, bool):
+            return 1.0
+        if isinstance(value, (int, float)):
+            return max(0.0, min(1.0, float(value)))
+        if isinstance(value, str):
+            try:
+                return max(0.0, min(1.0, float(value.strip())))
+            except ValueError:
+                return 1.0
+        return 1.0
 
     # ==================== 第二次 LLM：意图编排 ====================
 

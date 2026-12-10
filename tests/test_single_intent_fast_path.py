@@ -72,7 +72,7 @@ def _patch_io(monkeypatch):
     async def _persist(request, session_id, user_id, wm):
         return {"file_ids": [], "sandbox_files": []}
 
-    async def _no_ctx(request, session_id, sandbox_files):
+    async def _no_ctx(request, session_id, sandbox_files, originals=None):
         return ""
 
     async def _load_state(session_service, session_id, agent_id):

@@ -43,12 +43,19 @@ agent_bound_tools:
 #   - independent:      多意图无关联，可并行执行
 #   - related_fixed:    多意图有关联，顺序固定，走写死流水线
 #   - related_dynamic:  多意图有关联，顺序需动态决策，走 ReAct
-# 单意图统一走 parallel（直接执行，无汇总开销）
+# 单意图走 pipeline（等价于直接执行，不做多任务汇总）
 default_orchestration:
   single_intent: pipeline
   multi_independent: parallel
   multi_related_fixed: pipeline
   multi_related_dynamic: react
+
+# ==================== 低置信澄清 ====================
+# 仅当「单意图 + general_chat + 置信度低于阈值」时触发一次澄清，
+# 把"模型拿不准"从静默通用回答变成明确追问；连续两轮不重复同一追问。
+clarification:
+  enabled: true
+  min_confidence: 0.5
 
 # ==================== 编排器参数 ====================
 orchestrator:

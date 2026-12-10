@@ -15,7 +15,7 @@ import json
 from contextlib import aclosing
 import logging
 import time
-from typing import Any, AsyncGenerator, Dict, Optional, Union
+from typing import Any, AsyncGenerator, Dict, List, Optional, Union
 
 from agentscope.state import AgentState
 
@@ -53,6 +53,7 @@ class ReActOrchestrator(BaseOrchestrator):
         think_model_config: dict,
         think_prompt: str,
         max_steps: int = MAX_REACT_STEPS,
+        step_timeout: float = 60.0,
     ):
         """
         Args:
@@ -61,12 +62,14 @@ class ReActOrchestrator(BaseOrchestrator):
             think_model_config: models.intent_recognizer 配置段
             think_prompt: ReAct 推理 prompt 模板（含 {{task}}/{{scratch}}/{{available_actions}}）
             max_steps: 最大推理步数
+            step_timeout: 单步动作（调用智能体）超时秒数，防止挂起拖死整轮
         """
         super().__init__(agent_factory)
         self._think_client = think_client
         self._think_model_config = think_model_config
         self._think_prompt = think_prompt
         self._max_steps = max_steps
+        self._step_timeout = step_timeout
 
     async def run(
         self,
@@ -87,6 +90,15 @@ class ReActOrchestrator(BaseOrchestrator):
         task_desc = self._build_task_description(intent_result)
         available_actions = self._build_available_actions(intent_result)
         self._last_results = []
+        # 允许调用的智能体白名单：由本轮识别结果决定，防止 LLM 越界调用
+        # （例如显式触发智能体不应被自动编排静默选中）
+        allowed_agents = {
+            (intent.agent or "general_agent") for intent in intent_result.intents
+        }
+        # 已执行动作签名：同一动作重复出现说明无法推进，提前收敛
+        seen_actions: set = set()
+        # 已完成的 observation：重复动作/提前收敛时作为结论素材
+        observations: List[str] = []
 
         for step in range(1, self._max_steps + 1):
             step_t0 = time.perf_counter()
@@ -147,6 +159,35 @@ class ReActOrchestrator(BaseOrchestrator):
             action_name = action.get("name", "")
             action_args = action.get("args", {})
 
+            # 重复动作检测：同一 (动作, 参数) 再次出现说明无法推进，提前收敛
+            action_sig = (
+                action_name,
+                json.dumps(action_args, ensure_ascii=False, sort_keys=True),
+            )
+            if action_sig in seen_actions:
+                logger.warning(
+                    "[ReAct] 第 %d 步检测到重复动作 %s，提前收敛", step, action_name
+                )
+                _emit_step_span(
+                    action=action_name, is_final=True,
+                    observation_preview="重复动作，提前收敛",
+                )
+                conclusion = (
+                    "任务未能自动收敛，以下为已完成的步骤：\n"
+                    + "\n\n".join(observations)[:4000]
+                    if observations
+                    else "抱歉，当前任务未能自动完成。请尝试把问题拆成更具体的步骤。"
+                )
+                yield self._event({
+                    "type": "react_final",
+                    "step": step,
+                    "thought": thought.get("thought", ""),
+                    "conclusion": conclusion,
+                })
+                yield self._event({"type": "summary", "content": conclusion})
+                return
+            seen_actions.add(action_sig)
+
             yield self._event({
                 "type": "react_act",
                 "step": step,
@@ -155,17 +196,33 @@ class ReActOrchestrator(BaseOrchestrator):
             })
 
             # 执行智能体（实时透传事件 + 提取 observation）
+            # 单步超时：智能体挂起时不让整轮无限等待，超时按失败 observation 继续
             observation = ""
-            async with aclosing(self._execute_action(
-                action_name, action_args, intent_result, session_id, agent_states,
-                langfuse_service,
-            )) as stream:
-                async for item in stream:
-                    if isinstance(item, TaskResult):
-                        observation = item.output if item.success else f"执行失败: {item.output}"
-                    else:
-                        # 实时透传 SSE 事件
-                        yield item
+            try:
+                async with asyncio.timeout(self._step_timeout):
+                    async with aclosing(self._execute_action(
+                        action_name, action_args, intent_result, session_id,
+                        agent_states, langfuse_service,
+                        allowed_agents=allowed_agents,
+                    )) as stream:
+                        async for item in stream:
+                            if isinstance(item, TaskResult):
+                                observation = (
+                                    item.output if item.success
+                                    else f"执行失败: {item.output}"
+                                )
+                            else:
+                                # 实时透传 SSE 事件
+                                yield item
+            except asyncio.TimeoutError:
+                logger.warning(
+                    "[ReAct] 第 %d 步动作 %s 执行超时（%.0fs）",
+                    step, action_name, self._step_timeout,
+                )
+                observation = f"执行超时（超过 {self._step_timeout:.0f} 秒）"
+
+            if observation:
+                observations.append(observation)
 
             # Observe：追加到 scratch
             step_record = (
@@ -255,6 +312,7 @@ class ReActOrchestrator(BaseOrchestrator):
         session_id: Optional[str] = None,
         agent_states: Optional[Dict[str, AgentState]] = None,
         langfuse_service: Optional[Any] = None,
+        allowed_agents: Optional[set] = None,
     ) -> AsyncGenerator[Union[str, "TaskResult"], None]:
         """执行 ReAct 中选定的一步动作，实时 yield 事件，最后 yield TaskResult。
 
@@ -277,6 +335,23 @@ class ReActOrchestrator(BaseOrchestrator):
 
         if action_name == "call_agent":
             agent_id = action_args.get("agent_id", "general_agent")
+            # 兼容模型输出非法类型/空值：保持旧的 general_agent 兜底语义，
+            # 同时避免后续集合查找因不可哈希对象抛 TypeError
+            if not isinstance(agent_id, str) or not agent_id:
+                agent_id = "general_agent"
+            # 白名单校验：LLM 只能调用本轮意图覆盖的智能体，越界直接失败
+            if allowed_agents is not None and agent_id not in allowed_agents:
+                logger.warning(
+                    "[ReAct] 拒绝未授权智能体调用: %s（允许: %s）",
+                    agent_id, sorted(allowed_agents),
+                )
+                yield TaskResult(
+                    intent_id=f"react_{agent_id}",
+                    agent_id=agent_id,
+                    success=False,
+                    output=f"不允许调用智能体 {agent_id}（不在本轮意图范围内）",
+                )
+                return
             query = action_args.get("query", "")
 
             from app.intent.models import Intent

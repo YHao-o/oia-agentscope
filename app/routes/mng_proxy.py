@@ -2,7 +2,7 @@ import json
 import os
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 import httpx
 
@@ -111,3 +111,59 @@ async def proxy_public_active(request: Request, user: dict = Depends(current_use
             params=dict(request.query_params),
         )
         return JSONResponse(content=resp.json(), status_code=resp.status_code)
+
+
+# ---------------------------------------------------------------------------
+# 统一白名单透传：前端调 /api/mng/{key}，后端按白名单转发到 mng 对应路径。
+# 仅白名单内登记的 key 放行，避免任意路径透传带来的 SSRF / 越权风险。
+# 旧接口（presentation/cards、systemFeedbacks/add 等）保持原样，新接口统一走这里。
+# ---------------------------------------------------------------------------
+_MNG_WHITELIST: dict[str, tuple[str, str]] = {
+    # 系统反馈：提交 + 附件上传（见 mng《系统反馈接口文档》）
+    "feedback.add": ("POST", "/api/feedbacks"),
+    "feedback.attachments": ("POST", "/api/feedbacks/attachments"),
+    "notifications.public.list": ("POST", "/api/notifications/public/list"),
+}
+
+# 附件上传可能较大（单文件 100MB / 总 100MB），超时放宽到 120s
+_MNG_PROXY_TIMEOUT = 120.0
+
+
+@router.api_route("/api/mng/{key}", methods=["GET", "POST", "PUT", "DELETE"])
+async def mng_unified_proxy(key: str, request: Request, user: dict = Depends(current_user)):
+    """统一白名单透传入口。
+
+    - 前端通过 path 中的 key 指定目标 mng 接口，不允许直接传任意路径
+    - 方法必须与白名单登记一致，否则 405
+    - Authorization 头原样转发，body / query / content-type 透传
+    - 响应状态码、body、content-type 原样回给前端
+    """
+    entry = _MNG_WHITELIST.get(key)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"未知的 mng 透传 key: {key}")
+    method, path = entry
+    if request.method != method:
+        raise HTTPException(status_code=405, detail=f"{key} 仅支持 {method}")
+    if not MNG_INTENT_URL:
+        raise HTTPException(status_code=500, detail="MNG_INTENT_URL not configured")
+
+    jwt_token = await _get_jwt_from_header(request)
+    body = await request.body()
+    headers = {"Authorization": f"Bearer {jwt_token}"}
+    content_type = request.headers.get("content-type")
+    if content_type:
+        headers["Content-Type"] = content_type
+
+    async with httpx.AsyncClient(timeout=_MNG_PROXY_TIMEOUT, follow_redirects=True) as client:
+        resp = await client.request(
+            method,
+            f"{MNG_INTENT_URL}{path}",
+            headers=headers,
+            params=dict(request.query_params),
+            content=body,
+        )
+    return Response(
+        content=resp.content,
+        status_code=resp.status_code,
+        media_type=resp.headers.get("content-type"),
+    )
