@@ -37,6 +37,15 @@ agent_bound_tools:
   policy_qa:
     - regulations_agent
 
+# ==================== 生成产物白名单（按智能体收窄） ====================
+# 默认走 file_change_detector 的全局白名单（文档/表格/演示/图片/代码等）。
+# 本轮参与的全部智能体都命中下列 key 时，改用对应扩展名集合的交集，
+# 其余中间产物不再进入 files_generated 事件、不写持久化目录、不落 session_files。
+# key = agent_id（意图的 agent 字段 / 前端显式传入的 agent_id），扩展名不带点。
+# 任一参与智能体未命中则维持全局白名单（多智能体混编不误伤）。
+artifact_whitelist_agents:
+  agent_ppt: [ppt, pptx, pdf, png]
+
 # ==================== 默认编排策略映射 ====================
 # LLM 意图识别结果中的 relation 字段决定走哪个编排器
 # relation 取值：

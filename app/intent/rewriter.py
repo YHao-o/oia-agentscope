@@ -32,6 +32,85 @@ def _get_current_date_str() -> str:
     return now.strftime(f"%Y-%m-%d {weekday_cn} %H:%M")
 
 
+# 引号内原文（≥4 字符）：改写必须原样保留，常见于"翻译/润色/纠正"类任务材料
+_QUOTED_CONTENT_PATTERN = re.compile(r"[「『“\"]([^」』”\"]{4,})[」』”\"]")
+
+# 代码围栏块：SQL/代码/配置等粘贴材料，改写必须原样保留
+_FENCED_CODE_PATTERN = re.compile(r"```[\s\S]*?```")
+
+# 无围栏的粘贴材料（如整段 SQL）：超长且带代码特征的行视为任务材料，
+# 改写必须原样保留；纯中文/英文长句不算材料，避免误伤用户正常提问
+_LONG_LINE_MIN_LEN = 80
+_CODE_HINT_PATTERN = re.compile(
+    r"\b(?:SELECT|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|MERGE|WITH|FROM|"
+    r"WHERE|JOIN|UNION|GROUP\s+BY|ORDER\s+BY|HAVING|LIMIT|VALUES)\b",
+    re.IGNORECASE,
+)
+# 代码/日志/配置特征符号：括号、分号、等号、管道、反引号、制表符等
+_CODE_SIGNAL_PATTERN = re.compile(r"[\[\]{};=<>|`\\]|::|\t")
+
+# 数字：无时间代词时要求原样保留，防止改写吞掉金额/比例/数量
+_NUMBER_PATTERN = re.compile(r"\d+(?:\.\d+)?")
+
+# 相对时间表达式（如"近3个月""前7天"）：改写会合法地转换为日期区间，
+# 此时跳过数字校验，避免把正确的改写误判为"丢数字"
+_RELATIVE_TIME_PATTERN = re.compile(
+    r"(?:近|前|后|过去)\s*\d+\s*(?:天|日|周|个月|月|年|季度)"
+)
+
+# 改写最短保留比例：低于该比例的改写视为丢弃了任务材料
+_MIN_KEEP_RATIO = 0.6
+
+
+def _looks_like_pasted_material(line: str) -> bool:
+    """判断超长行是否为粘贴材料（SQL/代码/日志/表格数据），避免误伤长句。"""
+    if len(line) < _LONG_LINE_MIN_LEN:
+        return False
+    if _CODE_HINT_PATTERN.search(line):
+        return True
+    if _CODE_SIGNAL_PATTERN.search(line):
+        return True
+    # 逗号分隔的表格行（如 CSV 数据）
+    return line.count(",") >= 3
+
+
+def check_rewrite_faithfulness(original: str, rewritten: str) -> str:
+    """改写保真护栏：返回冲突原因，空串表示通过。
+
+    只做高精度、低误伤的校验（宁可放过，不可误杀）：
+    1. 代码围栏块必须原样出现在改写结果中（防止 SQL/代码被删）
+    2. 带代码特征的长行（如无围栏的整段 SQL）必须原样保留
+    3. 引号内材料必须原样保留（防止翻译/润色对象被删）
+    4. 原文长度明显收缩（≥20 字符时低于 60%）视为任务材料丢失
+    5. 原文不含时间代词时，多位数字必须原样保留（含时间代词时改写会
+       合法地生成日期，故跳过数字校验；单位数允许转写为中文数字，
+       如"Q3"→"第三季度"）
+    """
+    for block in _FENCED_CODE_PATTERN.findall(original):
+        if block not in rewritten:
+            return "code-block-dropped"
+    for line in original.splitlines():
+        line = line.strip()
+        if _looks_like_pasted_material(line) and line not in rewritten:
+            return "material-dropped"
+    for match in _QUOTED_CONTENT_PATTERN.finditer(original):
+        if match.group(1) not in rewritten:
+            return "quoted-content-dropped"
+    if len(original) >= 20 and len(rewritten) < len(original) * _MIN_KEEP_RATIO:
+        return "content-shrunk"
+    if (
+        not _TIME_KEYWORDS_PATTERN.search(original)
+        and not _RELATIVE_TIME_PATTERN.search(original)
+    ):
+        missing = [
+            n for n in _NUMBER_PATTERN.findall(original)
+            if len(n) >= 2 and n not in rewritten
+        ]
+        if missing:
+            return "number-dropped"
+    return ""
+
+
 class QueryRewriter:
     """查询改写器。
 
@@ -93,6 +172,19 @@ class QueryRewriter:
             rewritten = rewritten.strip()
             # 改写为空则降级
             if rewritten:
+                # 保真护栏：用户粘贴的材料（SQL/代码/引号内容等）被删减或
+                # 整体明显收缩时回退原文，否则下游智能体将拿不到任务材料
+                conflict = check_rewrite_faithfulness(user_input, rewritten)
+                if conflict:
+                    logger.warning(
+                        "[QueryRewriter] 改写保真校验未通过(%s)，回退原文: 原始=%r 改写=%r",
+                        conflict, user_input[:200], rewritten[:200],
+                    )
+                    return user_input, {
+                        "system_prompt": system_prompt,
+                        "user_prompt": user_prompt,
+                        "guard": {"conflict": conflict, "candidate": rewritten[:500]},
+                    }
                 logger.info(f"[QueryRewriter] 原始: {user_input} → 改写: {rewritten}")
                 return rewritten, {"system_prompt": system_prompt, "user_prompt": user_prompt}
         except Exception:

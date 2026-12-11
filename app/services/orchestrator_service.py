@@ -182,6 +182,10 @@ class OrchestratorService:
             "parallel_timeout": orchestrator_cfg.get("parallel_timeout", 60),
             "pipeline_step_timeout": orchestrator_cfg.get("pipeline_step_timeout", 60),
             "react_max_steps": orchestrator_cfg.get("react_max_steps", 8),
+            # 生成产物白名单（按智能体收窄，系统级配置，读取一次）：
+            # {agent_id: [扩展名, ...]}，本轮全部 agent 命中才生效；
+            # 由 chat_service 的文件检测链路消费（archive_files）
+            "artifact_whitelist_agents": raw_intent_config.get("artifact_whitelist_agents") or {},
         }
         # 显式触发智能体（系统级配置，读取一次）
         explicit_only_agents = raw_intent_config.get("explicit_only_agents") or []

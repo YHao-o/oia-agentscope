@@ -26,7 +26,7 @@ from agentscope.model import OpenAIChatModel
 
 from app.config import LLM_INPUT_PROBE_ENABLED, MODEL_CONFIG_PATH, SESSION_FILES_PERSIST_DIR
 from app.services.trace_serial import get_serial, set_serial
-from app.services.file_change_detector import diff, filter_allowed
+from app.services.file_change_detector import diff, filter_allowed, resolve_allowed_extensions
 from app.services.langfuse_service import LangfuseService, derive_trace_id
 from app.services.agent_state_store import persist_agent_state
 from app.services.round_state import RoundState
@@ -313,10 +313,14 @@ async def _emit_recommended_questions(
     messages: List[Dict[str, Any]],
     final_output: str,
     langfuse_service: LangfuseService,
+    user_id: Optional[str] = None,
+    session_id: Optional[str] = None,
 ) -> AsyncGenerator[str, None]:
     """编排流结束后立即生成推荐问题并 yield recommended_questions 事件。
 
     生成失败静默跳过，不影响后续持久化与 trace 收尾。
+    独立成 trace（主 trace 已结束），user_id/session_id 同样上报，
+    便于在 Langfuse UI 按用户/会话关联推荐问题链路。
     """
     try:
         user_input = _extract_user_input(messages)
@@ -326,6 +330,8 @@ async def _emit_recommended_questions(
                 # 信息精简：reply 与根 span 输出重复，不重复上传
                 "recommended-questions",
                 input={"user_input": user_input},
+                user_id=user_id,
+                session_id=session_id,
             )
             if langfuse_service and langfuse_service.enabled
             else _noop_ctx()
@@ -592,6 +598,7 @@ async def _detect_and_emit_files(
     assistant_message_id: Optional[int] = None,
     restored_files: Optional[dict] = None,
     completed_files: Optional[dict] = None,
+    allowed_extensions: Optional[frozenset] = None,
 ) -> AsyncGenerator[str, None]:
     """检测本轮新文件并 yield files_generated 事件，随后持久化文件元信息。
 
@@ -615,12 +622,15 @@ async def _detect_and_emit_files(
                 else:
                     before_files = set(before_files) | set(restored_files)
             # 白名单过滤：常规文档/表格/演示/图片及指定代码文件下发前端并落库，
-            # svg/log 等过程文件不进入 files_generated 事件与 session_files
+            # svg/log 等过程文件不进入 files_generated 事件与 session_files；
+            # allowed_extensions 非空时为按智能体收窄的白名单（如 PPT 只回
+            # ppt/pptx/pdf/png），取代全局白名单
             new_files = filter_allowed(
                 diff(
                     before_files, after_files,
                     exclude_prefixes=("uploads/", "uploads_raw/"),
-                )
+                ),
+                allowed_extensions,
             )
             for rel_path in new_files:
                 if completed_files is not None and (
@@ -1083,6 +1093,19 @@ async def generate_response(
         )
 
     async def archive_files(persist_ids, completed_files=None):
+        # 按智能体收窄产物白名单：本轮参与的全部 agent 都配置了专属白名单
+        # 时生效（如 PPT 智能体只回 ppt/pptx/pdf/png，流程中间的 html/md/
+        # 脚本不再下发前端与落库）；任一 agent 未配置则维持全局白名单。
+        # 在执行时读取 round_state.agent_ids（编排已完成，列表为最终值）
+        per_agent_whitelists = (
+            getattr(orchestrator_service, "_orchestrator_params", {}) or {}
+        ).get("artifact_whitelist_agents") or {}
+        allowed = resolve_allowed_extensions(round_state.agent_ids, per_agent_whitelists)
+        if allowed is not None:
+            logger.info(
+                "[chat_service] 本轮按智能体收窄产物白名单 agents=%r 允许=%r",
+                round_state.agent_ids, sorted(allowed),
+            )
         return [ev async for ev in _detect_and_emit_files(
             session_id, before_files, session_service,
             workspace_manager=workspace_manager,
@@ -1091,6 +1114,7 @@ async def generate_response(
             assistant_message_id=(persist_ids or {}).get("assistant_message_id"),
             restored_files=round_state.restored_files,
             completed_files=completed_files,
+            allowed_extensions=allowed,
         )]
 
     # 输入围栏 403 预检任务（③.6 创建，与意图链路并行；None = 尚未创建）
@@ -1127,6 +1151,10 @@ async def generate_response(
                 "user_id": user_id,
             },
             trace_id=lang_trace_id,
+            # trace 一级属性：UI 的 Users / Sessions 维度可查、可按用户聚合；
+            # 根 span 活跃期间的所有子 span（改写/识别/编排/agent/工具）自动继承
+            user_id=user_id,
+            session_id=session_id,
         )
         if langfuse_service and langfuse_service.enabled
         else _noop_ctx()
@@ -1433,6 +1461,7 @@ async def generate_response(
             if not output_blocked:
                 async for ev in _emit_recommended_questions(
                     orchestrator_service, messages, final_output, langfuse_service,
+                    user_id=user_id, session_id=session_id,
                 ):
                     yield ev
 

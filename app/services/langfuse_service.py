@@ -100,7 +100,14 @@ class LangfuseService:
             logger.warning("Langfuse flush failed: %s", e)
 
     @contextmanager
-    def start_span(self, name: str, input: Any = None, trace_id: Optional[str] = None) -> Iterator[Optional[Any]]:
+    def start_span(
+        self,
+        name: str,
+        input: Any = None,
+        trace_id: Optional[str] = None,
+        user_id: Optional[str] = None,
+        session_id: Optional[str] = None,
+    ) -> Iterator[Optional[Any]]:
         """启动一个 span（context manager，自动嵌套到当前活跃 observation 下）。
 
         用 v3 SDK 的 start_as_current_observation，借助 OTel context
@@ -116,6 +123,12 @@ class LangfuseService:
         子 span 不传 trace_id，自动嵌套在当前根观测下（否则会被标
         AS_ROOT 而误建出独立 trace）。
 
+        user_id / session_id（仅根 span 传，对齐制度问答
+        regulations.providers.langfuse 的 propagate_attributes 模式）：
+        设为 trace 一级属性（Langfuse UI 的 Users / Sessions 维度），
+        根 span 活跃期间创建的子 span（改写/识别/编排/agent/工具）
+        自动继承。子 span 不传，避免重复设置。
+
         用法：
             with langfuse_service.start_span("query-rewrite", input={...}) as span:
                 ...
@@ -129,14 +142,32 @@ class LangfuseService:
         # 仅兜底 span 的"创建"失败；with 体（yield 处）抛出的业务异常必须
         # 原样透传——@contextmanager 的生成器在 throw() 后再次 yield 会触发
         # Python 3.13 的 "generator didn't stop after throw()"，吞掉真实错误
+        prop_cm = None
         try:
             kwargs: dict = {"as_type": "span", "name": name, "input": input}
             if trace_id:
                 from langfuse.types import TraceContext
                 kwargs["trace_context"] = TraceContext(trace_id=trace_id)
+            # 根 span 属性传播：先进入再建观测，退出顺序相反；
+            # prop_cm 仅在成功 __enter__ 后赋值，失败路径不误退
+            if user_id or session_id:
+                from langfuse import propagate_attributes
+                attrs: dict = {}
+                if user_id:
+                    attrs["user_id"] = user_id
+                if session_id:
+                    attrs["session_id"] = session_id
+                _pcm = propagate_attributes(**attrs)
+                _pcm.__enter__()
+                prop_cm = _pcm
             cm = self._client.start_as_current_observation(**kwargs)
             obs = cm.__enter__()
         except Exception as e:
+            if prop_cm is not None:
+                try:
+                    prop_cm.__exit__(None, None, None)
+                except Exception:
+                    pass
             logger.warning("Langfuse start_span failed: %s", e)
             yield None
             return
@@ -155,6 +186,15 @@ class LangfuseService:
                     "[langfuse_service] span 退出时上下文还原失败"
                     f"（跨 Context detach，已忽略）name={name}"
                 )
+            finally:
+                if prop_cm is not None:
+                    try:
+                        prop_cm.__exit__(*sys.exc_info())
+                    except Exception:
+                        logger.warning(
+                            "[langfuse_service] propagate_attributes 退出失败"
+                            f"（已忽略）name={name}"
+                        )
 
     def create_score(
         self,
