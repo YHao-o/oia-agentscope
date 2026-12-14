@@ -57,6 +57,19 @@ _PPT_ORIGINAL_PRIORITY_NOTICE = (
     "仍无法恢复再如实告知用户只能基于文本处理。"
 )
 
+# 上传目录只读约定：uploads/ 与 uploads_raw/ 被 _detect_and_emit_files 的
+# exclude_prefixes 排除在产物回传之外，就地改动用户拿不到；且 uploads_raw/
+# 是服务端原件的临时副本（沙箱重建后不自动回填，恢复时会被服务端原件覆盖），
+# 改动会丢失。要求模型把"修改类"结果另存到工作区根目录。
+_UPLOAD_READONLY_NOTICE = (
+    "上传目录只读：uploads/ 与 uploads_raw/ 只用于读取原始内容，禁止就地修改、"
+    "覆盖或另存回这两个目录——它们不会回传给用户（用户拿不到修改后的文件），"
+    "且 uploads_raw/ 原件在沙箱重建后不保留、恢复时会被服务端原件覆盖，改动会"
+    "丢失。凡是需要交付修改结果的任务（删改段落、替换内容、转换格式、批注等），"
+    "一律在工作区根目录或技能约定的输出目录另存为新文件（如「原名_修改版.docx」"
+    "保留原扩展名），并在回复中说明新文件名。"
+)
+
 # 解析失败文案约定：真正解析失败的文件，其正文即以「解析失败」/「解析超时」开头。
 _UPLOAD_FAILURE_NOTICE = (
     "说明：若某文件正文以「解析失败」或「解析超时」开头，表示该文件未能解析"
@@ -272,6 +285,8 @@ async def load_upload_context(
     # PPT 原件优先声明：本轮有 PPT/PPTX 上传时压过上面的"优先读 .md"默认口径
     if ppt_uploaded:
         parts.append(_PPT_ORIGINAL_PRIORITY_NOTICE)
+    # 上传目录只读：有上传时都提示，避免模型把修改结果写回 uploads/uploads_raw
+    parts.append(_UPLOAD_READONLY_NOTICE)
     # 失败文案约定：无论文件是否落盘沙箱，都提示模型正确解读失败文案
     parts.append(_UPLOAD_FAILURE_NOTICE)
     for row in rows:
