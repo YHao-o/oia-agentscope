@@ -40,6 +40,23 @@ _UPLOAD_STILL_PARSING_HINT_DEFAULT = (
     "该文件仍在解析中，请告知用户稍后重试，不要声称该文件解析失败或超时。"
 )
 
+# PPT/PPTX 系列扩展名：模板/版式类任务必须读原件。MinerU 产出的
+# uploads/*.pptx.md 只有文字，没有母版、配色、字体与形状位置，模型据其
+# "研究模板风格"必然失真（并多出"先读 md 再恢复原件"的一轮往返）。
+_PPT_ORIGINAL_EXTS = (".ppt", ".pptx", ".pptm", ".potx", ".potm")
+
+# PPT 原件优先声明：紧随"本轮上传文件"段落，压过"优先读 .md 解析副本"的默认口径。
+# 只对"模板/版式类任务"生效：纯读取、总结文字内容的任务仍以 .md 为主，
+# 避免通用问答/制度问答等非模板意图被迫去解析二进制原件（慢且无收益）。
+_PPT_ORIGINAL_PRIORITY_NOTICE = (
+    "PPT 原件优先：当任务涉及 PPT/PPTX 的模板参考、风格复刻、模板填充或改稿时，"
+    "一律以沙箱 uploads_raw/ 下的原件（保留原文件名）为准；uploads/ 下的 "
+    ".pptx.md 仅可用于读取文字内容，不得据其判断版式、配色、字体与母版。"
+    "纯读取或总结文字内容的任务仍以 .md 为主，不要为此恢复原件。"
+    "原件不在沙箱时先调用 RestoreUploadOriginal（参数为原文件名）恢复，"
+    "仍无法恢复再如实告知用户只能基于文本处理。"
+)
+
 # 解析失败文案约定：真正解析失败的文件，其正文即以「解析失败」/「解析超时」开头。
 _UPLOAD_FAILURE_NOTICE = (
     "说明：若某文件正文以「解析失败」或「解析超时」开头，表示该文件未能解析"
@@ -169,8 +186,34 @@ async def load_upload_context(
     # 的远处声明——直接决定模型是否会去沙箱文件系统找文件。
     # 同时做指代消歧：沙箱 uploads/ 与对话历史里可能残留此前轮次的旧文件，
     # 必须明确"这个文件"默认指本轮新上传的文件（多轮上传串答的根因之一）
+    # PPT/PPTX 原件优先：模板/版式类任务不能从 .md 推断视觉风格（解析副本只有
+    # 文字）。命中时把原件口径提到 .md 之前，避免"先读 .md → 发现没有版式 →
+    # 再恢复原件"的往返（用户侧表现为"读不懂模板 + 慢"）。
+    ppt_originals = [
+        p for p in (sandbox_originals or [])
+        if p.lower().endswith(_PPT_ORIGINAL_EXTS)
+    ]
+    # 以本轮上传记录的文件名为准判断"是否有 PPT 上传"（路径字符串可能被
+    # 改名或与解析副本混用，按行判断更可靠）
+    ppt_uploaded = any(
+        str(row.get("filename") or "").lower().endswith(_PPT_ORIGINAL_EXTS)
+        for row in rows
+    )
     if sandbox_files:
-        if sandbox_originals:
+        if ppt_originals:
+            original_hint = (
+                "本轮上传包含 PPT/PPTX 原件（"
+                + "、".join(ppt_originals)
+                + "）：当任务涉及模板参考、风格复刻、模板填充、改稿时，必须以该"
+                "原件为版式依据，不能用 uploads/ 下的 .pptx.md 推断版式、配色、"
+                "字体或母版（.md 只有文字）；若只是读取、总结文字内容，用 .md 即可。"
+                "读取原件：bash 中用 python-pptx 解析，或按技能流程处理；"
+                "沙箱重建后 uploads_raw/ 为空时，先调用 "
+                "RestoreUploadOriginal（参数为原文件名）恢复再读。其余文件："
+                ".doc/.xls 用 ReadDoc/ReadXls，.docx/.xlsx 用 bash + "
+                "python-docx/openpyxl；不要用 Read 工具直接读二进制文件。"
+            )
+        elif sandbox_originals:
             original_hint = (
                 "本轮上传原件已写入沙箱 uploads_raw/（保留原文件名）。"
                 "若沙箱重建后该目录为空，先调用 RestoreUploadOriginal"
@@ -188,13 +231,20 @@ async def load_upload_context(
                 "RestoreUploadOriginal（参数为原文件名）恢复，再读取。"
                 "否则请基于解析文本回答。"
             )
+        # 回答锚点随原件类型切换：PPT 以原件为版式依据，其余以 .md 文本为主
+        answer_anchor = (
+            "涉及版式与风格时以 uploads_raw/ 下的原件为准，仅需读取或总结文字"
+            "内容时用 uploads/ 下的 .md，不要向用户表示找不到文件）。"
+            if ppt_originals
+            else "请基于以下文本或沙箱中对应 .md 文件回答，不要向用户表示找不到文件）。"
+        )
         parts.append(
             "以下是用户本轮新上传、此前未处理过的文件（解析文本已同步保存到"
             "沙箱工作目录 uploads/ 下，文件名为「主文件名+原扩展名+.md」，"
             "如 报告.pdf → uploads/报告.pdf.md；"
             + original_hint
-            + "请基于以下文本或沙箱中对应 .md 文件回答，不要向用户表示找不到文件）。"
-            "沙箱 uploads/ 目录中还可能留有此前轮次的历史文件，对话历史里也可能"
+            + answer_anchor
+            + "沙箱 uploads/ 目录中还可能留有此前轮次的历史文件，对话历史里也可能"
             "出现过旧文件内容；除非用户明确点名，回答应基于本轮新上传的文件——"
             "用户提问指代不明确（如\"这个文件\"）时，默认指本轮新上传的文件。"
         )
@@ -204,6 +254,7 @@ async def load_upload_context(
             "沙箱 uploads/，但原件已写入 uploads_raw/（保留原文件名）。"
             "请优先基于以下文本回答；确需读取原件时，.doc/.xls 用 "
             "ReadDoc/ReadXls，.docx/.xlsx 用 bash + python-docx/openpyxl，"
+            ".pptx 用 bash + python-pptx 解析，"
             "不要用 Read 工具直接读二进制文件。沙箱重建后若 uploads_raw/ 为空，"
             "先调用 RestoreUploadOriginal（参数为原文件名）恢复再读。"
             "用户提问指代不明确（如\"这个文件\"）时，默认指本轮新上传的文件。"
@@ -218,6 +269,9 @@ async def load_upload_context(
             "\"这个文件\"）时，默认指本轮新上传的文件，不要回答成对话历史中"
             "出现过的旧文件内容。"
         )
+    # PPT 原件优先声明：本轮有 PPT/PPTX 上传时压过上面的"优先读 .md"默认口径
+    if ppt_uploaded:
+        parts.append(_PPT_ORIGINAL_PRIORITY_NOTICE)
     # 失败文案约定：无论文件是否落盘沙箱，都提示模型正确解读失败文案
     parts.append(_UPLOAD_FAILURE_NOTICE)
     for row in rows:
