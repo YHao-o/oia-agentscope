@@ -165,6 +165,8 @@ async def chat(request: Request, body: ChatRequest, user: dict = Depends(current
             fire_notify_mng_active(jwt_token)
     session_service = request.app.state.session_service
     user_id = user.get("user_id")
+    # 真实姓名取自 JWT claims（登录时由 mng user_info.name 写入），仅供 trace 展示
+    user_name = user.get("name") or user.get("username") or ""
     # 原始请求是否为新会话（无 session_id）：必须在 get_or_create_session 之前
     # 计算——后者会给新会话生成 UUID，之后无法再区分
     is_new_session = not body.session_id or not body.session_id.strip()
@@ -222,6 +224,7 @@ async def chat(request: Request, body: ChatRequest, user: dict = Depends(current
         async with aclosing(generate_response(
             orchestrator_service=request.app.state.orchestrator_service,
             messages=body.messages, session_id=session_id, user_id=user_id,
+            user_name=user_name,
             session_service=session_service,
             langfuse_service=request.app.state.langfuse_service,
             agent_id=body.agent_id, request=request,

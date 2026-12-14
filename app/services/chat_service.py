@@ -931,6 +931,7 @@ async def generate_response(
     run_id: Optional[str] = None,
     is_new_session: bool = False,
     user_department: str = "",
+    user_name: str = "",
 ) -> AsyncGenerator[str, None]:
     """根据消息列表生成流式回复（多智能体编排版本）。
 
@@ -1139,6 +1140,13 @@ async def generate_response(
         if (langfuse_service and langfuse_service.enabled)
         else None
     )
+    # Langfuse USER 展示名：优先「姓名(id)」，既直观又保留唯一性（重名不合并、
+    # 改名不分裂历史聚合）；未取到姓名时退回 user_id，保持原有行为。
+    # 注意仅用于上报，业务 user_id（落库/鉴权/停止会话）仍用真实 id。
+    langfuse_user = (
+        f"{user_name}({user_id})" if user_name and user_id
+        else (user_name or user_id)
+    )
     root_span_ctx = (
         langfuse_service.start_span(
             "chat-response",
@@ -1153,7 +1161,7 @@ async def generate_response(
             trace_id=lang_trace_id,
             # trace 一级属性：UI 的 Users / Sessions 维度可查、可按用户聚合；
             # 根 span 活跃期间的所有子 span（改写/识别/编排/agent/工具）自动继承
-            user_id=user_id,
+            user_id=langfuse_user,
             session_id=session_id,
         )
         if langfuse_service and langfuse_service.enabled
@@ -1461,7 +1469,7 @@ async def generate_response(
             if not output_blocked:
                 async for ev in _emit_recommended_questions(
                     orchestrator_service, messages, final_output, langfuse_service,
-                    user_id=user_id, session_id=session_id,
+                    user_id=langfuse_user, session_id=session_id,
                 ):
                     yield ev
 
