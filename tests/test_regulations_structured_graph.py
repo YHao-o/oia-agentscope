@@ -178,6 +178,44 @@ def test_generation_system_prompt_has_structured_authority_rules():
     assert "{n}" in GENERATION_SYSTEM_PROMPT
 
 
+def test_generation_prompt_renders_single_brace_citation():
+    from langchain_core.prompts import ChatPromptTemplate
+    from app.regulations.graph.prompts import (
+        GENERATION_SYSTEM_PROMPT,
+        GENERATION_USER_TEMPLATE,
+    )
+    # 源码必须写转义后的 {{n}}，否则模板会把 n 当成输入变量
+    assert "{{n}}" in GENERATION_SYSTEM_PROMPT
+    prompt = ChatPromptTemplate.from_messages([
+        ("system", GENERATION_SYSTEM_PROMPT),
+        ("user", GENERATION_USER_TEMPLATE),
+    ])
+    assert set(prompt.input_variables) == {"context", "query"}
+    rendered = prompt.invoke({"context": "c", "query": "q"}).to_messages()
+    system_text = rendered[0].content
+    # 发给模型的是单花括号 {n}，模型按此输出，前端按 {n} 渲染角标
+    assert "{n}" in system_text
+    assert "{{n}}" not in system_text
+
+
+def test_generation_prompt_requires_complete_sectioned_answer():
+    from app.regulations.graph.prompts import GENERATION_SYSTEM_PROMPT
+    for keyword in (
+        "依据判断",
+        "完整性优先",
+        "章节与结构",
+        "步骤与细节",
+        "冲突处理",
+        "Markdown 表格",
+        "结尾总结",
+        "根据现有资料无法回答",
+    ):
+        assert keyword in GENERATION_SYSTEM_PROMPT
+    # 旧的收缩性规则必须移除
+    assert "回答简洁" not in GENERATION_SYSTEM_PROMPT
+    assert "只引用最相关的那一个" not in GENERATION_SYSTEM_PROMPT
+
+
 def test_structured_ok_false_on_failure_status():
     assert not qa_graph.structured_ok({"structured_answer": "未找到",
                                        "structured_result": {"structure": {"status": "not_found"}}})
