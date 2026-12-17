@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 import httpx
 
-from app.config import MNG_INTENT_URL
+from app.config import MNG_AUTH_URL, MNG_INTENT_URL
 from app.dependencies import current_user
 
 router = APIRouter()
@@ -118,13 +118,26 @@ async def proxy_public_active(request: Request, user: dict = Depends(current_use
 # 仅白名单内登记的 key 放行，避免任意路径透传带来的 SSRF / 越权风险。
 # 旧接口（presentation/cards、systemFeedbacks/add 等）保持原样，新接口统一走这里。
 # ---------------------------------------------------------------------------
-_MNG_WHITELIST: dict[str, tuple[str, str]] = {
+_MNG_WHITELIST: dict[str, tuple[str, str, str]] = {
+    # 用户鉴权（走 MNG_AUTH_URL）：退出登录
+    "auth.logout": ("POST", "/api/auth/logout", "auth"),
     # 系统反馈：提交 + 附件上传（见 mng《系统反馈接口文档》）
-    "feedback.add": ("POST", "/api/feedbacks"),
-    "feedback.attachments": ("POST", "/api/feedbacks/attachments"),
+    "feedback.add": ("POST", "/api/feedbacks", "intent"),
+    "feedback.attachments": ("POST", "/api/feedbacks/attachments", "intent"),
     # 通知：列表 + 标记已读
-    "notifications.public.list": ("GET", "/api/notifications/public/list"),
-    "notifications.public.read": ("POST", "/api/notifications/public/read"),
+    "notifications.public.list": ("GET", "/api/notifications/public/list", "intent"),
+    "notifications.public.read": ("POST", "/api/notifications/public/read", "intent"),
+}
+
+# 透传时跳过的逐跳/传输层头：这些头由 httpx 或本服务重新生成，
+# 原样转发会导致长度不匹配、重复解压等问题
+_SKIP_REQUEST_HEADERS = {
+    "host", "content-length", "connection", "keep-alive", "proxy-authenticate",
+    "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade",
+    "accept-encoding", "authorization",
+}
+_SKIP_RESPONSE_HEADERS = {
+    "content-length", "content-encoding", "transfer-encoding", "connection", "keep-alive",
 }
 
 # 附件上传可能较大（单文件 100MB / 总 100MB），超时放宽到 120s
@@ -137,35 +150,47 @@ async def mng_unified_proxy(key: str, request: Request, user: dict = Depends(cur
 
     - 前端通过 path 中的 key 指定目标 mng 接口，不允许直接传任意路径
     - 方法必须与白名单登记一致，否则 405
-    - Authorization 头原样转发，body / query / content-type 透传
-    - 响应状态码、body、content-type 原样回给前端
+    - 白名单第三项指定目标服务：auth → MNG_AUTH_URL，intent → MNG_INTENT_URL
+    - 请求头（除逐跳/传输层头）、query、body 原样转发
+    - 响应状态码、body、响应头原样回给前端
     """
     entry = _MNG_WHITELIST.get(key)
     if entry is None:
         raise HTTPException(status_code=404, detail=f"未知的 mng 透传 key: {key}")
-    method, path = entry
+    method, path, base = entry
     if request.method != method:
         raise HTTPException(status_code=405, detail=f"{key} 仅支持 {method}")
-    if not MNG_INTENT_URL:
-        raise HTTPException(status_code=500, detail="MNG_INTENT_URL not configured")
+    base_url = MNG_AUTH_URL if base == "auth" else MNG_INTENT_URL
+    if not base_url:
+        raise HTTPException(
+            status_code=500,
+            detail=f"{'MNG_AUTH_URL' if base == 'auth' else 'MNG_INTENT_URL'} not configured",
+        )
 
     jwt_token = await _get_jwt_from_header(request)
     body = await request.body()
-    headers = {"Authorization": f"Bearer {jwt_token}"}
-    content_type = request.headers.get("content-type")
-    if content_type:
-        headers["Content-Type"] = content_type
+    # 请求头完整透传（仅剔除逐跳/传输层头），Authorization 统一换成本服务校验过的 token
+    headers = {
+        k: v for k, v in request.headers.items()
+        if k.lower() not in _SKIP_REQUEST_HEADERS
+    }
+    headers["Authorization"] = f"Bearer {jwt_token}"
 
     async with httpx.AsyncClient(timeout=_MNG_PROXY_TIMEOUT, follow_redirects=True) as client:
         resp = await client.request(
             method,
-            f"{MNG_INTENT_URL}{path}",
+            f"{base_url}{path}",
             headers=headers,
             params=dict(request.query_params),
             content=body,
         )
+    # 响应头完整透传（content-length / content-encoding 因 httpx 已解码而剔除）
+    resp_headers = {
+        k: v for k, v in resp.headers.items()
+        if k.lower() not in _SKIP_RESPONSE_HEADERS
+    }
     return Response(
         content=resp.content,
         status_code=resp.status_code,
-        media_type=resp.headers.get("content-type"),
+        headers=resp_headers,
     )
