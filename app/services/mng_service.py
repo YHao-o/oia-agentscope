@@ -132,7 +132,7 @@ async def fetch_external_intents(jwt_token: str) -> List[dict]:
 def build_agent_definition_map(external_intents: list) -> dict:
     """从 /api/intents 原始返回构建 agent_id → definition 映射。
 
-    供登录时为 agent_access 注入 description（值 = 对应意图的 definition）。
+    供登录时为 agent_access 注入 placeholder（值 = 对应意图的 definition）。
     同一 agent 被多个意图关联时取首个非空 definition；
     跳过非 dict、缺 agent/definition 的意图。
 

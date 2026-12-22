@@ -32,6 +32,14 @@ opensandbox-code-interpreter>=0.1.0
 # Markdown 导出工具（md_to_docx / md_to_pdf / md_to_xlsx / md_to_png）
 md-exporter>=4.0.0
 
+# PDF 转换工具（pdf_to_docx / pdf_to_markdown / extract_pdf_assets）
+# pymupdf 固定 <2：pdf2docx 0.5.13 仍以 fitz 别名调用，2.x 起布局栈另拉 onnxruntime
+pdf2docx>=0.5.13
+pymupdf>=1.26.7,<2
+
+# Word 转 PDF（docx_to_pdf）由 LibreOffice headless 完成，
+# 二进制依赖见 offline-bundle/apt/debs（libreoffice-writer + 中文字体）
+
 # 测试
 pytest>=8.0
 pytest-asyncio>=0.23

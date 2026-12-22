@@ -83,10 +83,11 @@ def error_response(code: int, msg: str, data: Any = None) -> Dict[str, Any]:
 
 
 def _enrich_agent_access(permissions: dict, agent_definitions: dict) -> None:
-    """为 permissions["agent_whitelist"] 每项注入 description。
+    """为 permissions["agent_whitelist"] 每项注入 placeholder。
 
-    description 取自 /api/intents 中对应意图的 definition，
-    匹配键为 agent 的 id（与 merge_external_into_memory 白名单匹配一致）。
+    placeholder 取自 /api/intents 中对应意图的 definition（前端输入框
+    占位文案），匹配键为 agent 的 id（与 merge_external_into_memory
+    白名单匹配一致）。不触碰 description（mng 下发的智能体描述原样保留）。
     未匹配到 definition 的项保持原样（无该字段）。
     对每项做 dict 拷贝后原地写回，避免污染调用方共享对象。
     """
@@ -96,7 +97,7 @@ def _enrich_agent_access(permissions: dict, agent_definitions: dict) -> None:
     if not isinstance(whitelist, list):
         return
     permissions["agent_whitelist"] = [
-        {**dict(item), "description": agent_definitions[item["id"]]}
+        {**dict(item), "placeholder": agent_definitions[item["id"]]}
         if isinstance(item, dict) and item.get("id") in agent_definitions
         else item
         for item in whitelist
@@ -119,11 +120,16 @@ def _merge_regulations_agents(agent_whitelist: list) -> list:
     仅用于返回前端的 agent_access；Redis permissions 保持原始不变
     （policy_qa 按原始名称映射知识库 ID）。
     无命中时原样返回；合并项插入到首个命中原项的位置。
+    合并项 placeholder（意图 definition）与 description（mng 下发）均取
+    各项首个非空值（意图绑定多个制度问答智能体时）；placeholder 全为空
+    则为空串，description 全为空兜底统一文案。
     """
     if not isinstance(agent_whitelist, list) or not agent_whitelist:
         return agent_whitelist
 
     first_hit_index = None
+    placeholders: list = []
+    descriptions: list = []
     kept: list = []
     for item in agent_whitelist:
         if (
@@ -132,6 +138,8 @@ def _merge_regulations_agents(agent_whitelist: list) -> list:
         ):
             if first_hit_index is None:
                 first_hit_index = len(kept)
+            placeholders.append(item.get("placeholder") or "")
+            descriptions.append(item.get("description") or "")
         else:
             kept.append(item)
 
@@ -139,7 +147,13 @@ def _merge_regulations_agents(agent_whitelist: list) -> list:
         return agent_whitelist
 
     # dict 浅拷贝，防止调用方修改返回项污染模块常量
-    kept.insert(first_hit_index, dict(_MERGED_REGULATIONS_AGENT))
+    merged = dict(_MERGED_REGULATIONS_AGENT)
+    merged["placeholder"] = next((p for p in placeholders if p), "")
+    merged["description"] = (
+        next((d for d in descriptions if d), "")
+        or _MERGED_REGULATIONS_AGENT["description"]
+    )
+    kept.insert(first_hit_index, merged)
     return kept
 
 
@@ -147,7 +161,9 @@ def _normalize_agent_access(agent_access: list) -> list:
     """返回前端前的 agent_access 统一格式。
 
     去掉 mcpClientConfig 字段（含 authorization 鉴权凭证，不下发前端）；
-    保留 show 字段（前端据此决定是否渲染该智能体入口），description 兜底空串。
+    保留 show 字段（前端据此决定是否渲染该智能体入口）；description 兜底空串
+    （mng 下发的智能体描述直接透传）；placeholder 兜底空串
+    （取自意图 definition）。
 
     仅作用于响应构造层；Redis permissions 保持原始结构
     （含 mcpClientConfig，供权限融合/MCP 注册使用）。非 dict 项原样保留。
@@ -165,6 +181,7 @@ def _normalize_agent_access(agent_access: list) -> list:
             if k not in ("mcpClientConfig",)
         }
         cleaned["description"] = item.get("description") or ""
+        cleaned["placeholder"] = item.get("placeholder") or ""
         normalized.append(cleaned)
     return normalized
 
@@ -220,8 +237,9 @@ async def _build_auth_success(result: dict, request: Request) -> dict:
             # 登录时融合意图/智能体/技能并缓存到 Redis，供 /chat 直接读取。
             # 先于 permissions 入库执行：成功时从融合结果中取出
             # agent_id → 意图 definition 映射，为 agent_whitelist 注入
-            # description 后再存 Redis，使 /refresh、/api/auth/me/* 的
-            # agent_access 响应与登录保持一致。失败不阻断登录。
+            # placeholder（description 由 mng 下发、原样保留）后再存 Redis，
+            # 使 /refresh、/api/auth/me/* 的 agent_access 响应与登录保持
+            # 一致。失败不阻断登录。
             orchestrator = getattr(request.app.state, "orchestrator_service", None)
             if orchestrator is not None:
                 try:

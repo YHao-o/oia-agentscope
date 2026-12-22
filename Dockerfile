@@ -20,11 +20,20 @@ FROM ${PYTHON_BASE_IMAGE}
 
 LABEL maintainer="yuanhao"
 
-# Debian 13 (trixie) / amd64 的 docker.io、docker-cli 及递归运行依赖。
-# dpkg 一次性解包并配置全部本地文件，构建期间不会访问 Debian 软件源。
+# Debian 13 (trixie) / amd64 的 LibreOffice、中文字体、docker.io 及递归运行依赖。
+# 用 apt 本地源安装而非 dpkg -i 直装：dpkg 不做依赖拓扑排序，
+# Pre-Depends 链（ucf → libreoffice-common → writer/calc/impress）会因
+# 字母序错位而拒装；apt 会按正确顺序（含 Pre-Depends 分阶段）处理。
+# Packages 为预生成的本地源索引（含各 deb 的元数据与校验和）。
+# apt 仅读取本地源（sourcelist 指向本目录、sourceparts 置空），构建期间不访问 Debian 网络源。
 COPY offline-bundle/apt/debs/ /opt/offline-debs/
-RUN DEBIAN_FRONTEND=noninteractive dpkg -i /opt/offline-debs/*.deb && \
-    rm -rf /opt/offline-debs /var/lib/apt/lists/*
+RUN echo "deb [trusted=yes] file:/opt/offline-debs ./" > /etc/apt/sources.list.d/local-debs.list && \
+    APT_OPTS="-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/local-debs.list -o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0" && \
+    apt-get update $APT_OPTS && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $APT_OPTS \
+        libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-cjk \
+        docker.io docker-cli && \
+    rm -rf /opt/offline-debs /etc/apt/sources.list.d/local-debs.list /var/lib/apt/lists/*
 
 WORKDIR /app
 

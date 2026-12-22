@@ -16,6 +16,12 @@ logger = logging.getLogger(__name__)
 # 联网搜索技能名（与 skill_config.yml / agent_config.yml 中的 name 一致）
 _SEARCH_SKILL_NAME = "bocha_search"
 
+# 图像生成技能名（mng skill_blacklist 的权限码同此值）
+_IMAGE_GEN_SKILL_NAME = "image_gen"
+
+# 格式转换技能名（mng skill_blacklist 的权限码同此值）
+_FORMAT_CONVERT_SKILL_NAME = "format_convert"
+
 
 async def _load_skill_blacklist(redis_client, user_id: str) -> Set[str]:
     """从 Redis 用户权限读取 skill_blacklist 的 code 集合。
@@ -161,6 +167,10 @@ async def assemble_workspace_components(
     async def _sandbox_read_file(rel_path: str) -> str:
         return await adapter.read(f"{adapter.workdir}/{rel_path}")
 
+    async def _sandbox_read_bytes(rel_path: str) -> bytes:
+        # HTTP 文件通道读取二进制（图生图参考图），不受命令输出上限影响
+        return await adapter.read_bytes(f"{adapter.workdir}/{rel_path}")
+
     async def _sandbox_write_file(rel_path: str, data: bytes) -> None:
         abs_path = f"{adapter.workdir}/{rel_path}"
         b64_path = f"{abs_path}.b64"
@@ -210,6 +220,10 @@ async def assemble_workspace_components(
         + [policy_qa_tool, feedback_tool] + md_tools
         + upload_tools
     )
+    # mng skill_blacklist：图像生成工具注入与技能装载收口、附加技能
+    # 越权过滤共用同一份黑名单，提前读取
+    blacklist = await _load_skill_blacklist(redis_client, user_id)
+    image_gen_blocked = _IMAGE_GEN_SKILL_NAME in blacklist
     if session_service is not None and user_id and session_id_safe:
         from app.services.historical_file_service import HistoricalFileService
         from tools.history_file_tools import create_history_file_tools
@@ -223,18 +237,42 @@ async def assemble_workspace_components(
     if search_enabled:
         from tools.bocha_search_tools import create_bocha_search_tool
         all_tools.append(create_bocha_search_tool())
+    # 图像生成工具默认注入，mng skill_blacklist 含 image_gen 时不注入
+    # （产物经 write_export 落盘走 checkpoint 包装；图生图参考图经
+    # read_bytes 读沙箱；与技能过滤同步收口）
+    if not image_gen_blocked:
+        from tools.image_gen_tools import create_image_gen_tool
+        all_tools.append(
+            create_image_gen_tool(write_export, _sandbox_read_bytes)
+        )
+    # 格式转换工具（PDF→Word / PDF→Markdown / PDF 图片导出）：转换在宿主侧完成，
+    # 输入经 read_bytes 读沙箱、结果经 write_export 落盘；
+    # mng skill_blacklist 含 format_convert 时不注入（与技能显隐同步收口）
+    format_convert_blocked = _FORMAT_CONVERT_SKILL_NAME in blacklist
+    if not format_convert_blocked:
+        from tools.format_convert_tools import create_format_convert_tools
+        all_tools.extend(
+            create_format_convert_tools(_sandbox_read_bytes, write_export)
+        )
     # 技能列表由管理器扫描沙箱内 /workspace/skills/ 获取
     all_skills_meta = await workspace_manager.list_skills(
         user_id=user_id_safe, session_id=session_id_safe
     )
 
-    # 按请求开关显隐联网搜索技能（workspace 始终装载全部技能，此处按轮次过滤）
+    # 按请求开关/mng黑名单显隐技能（workspace 始终装载全部技能，此处按轮次过滤）
+    hidden_skills = set()
     if not search_enabled:
+        hidden_skills.add(_SEARCH_SKILL_NAME)
+    if image_gen_blocked:
+        hidden_skills.add(_IMAGE_GEN_SKILL_NAME)
+    if format_convert_blocked:
+        hidden_skills.add(_FORMAT_CONVERT_SKILL_NAME)
+    if hidden_skills:
         all_skills_meta = [
             m for m in all_skills_meta
             if (getattr(m, "name", None) or
                 (m.get("name") if isinstance(m, dict) else None)
-                ) != _SEARCH_SKILL_NAME
+                ) not in hidden_skills
         ]
 
     # ---- 6. 构建临时注册表 ----
@@ -249,7 +287,7 @@ async def assemble_workspace_components(
         extra_skills.append(_SEARCH_SKILL_NAME)
     # 安全：附加技能统一过 skill_blacklist（融合阶段仅过滤 agent 绑定技能，
     # extra 若不过滤，前端传入（或后端追加的 bocha_search）可绕过黑名单越权使用）
-    blacklist = await _load_skill_blacklist(redis_client, user_id)
+    # blacklist 已在工具组装前读取（图像生成收口共用），此处直接复用
     if blacklist:
         filtered = [s for s in extra_skills if s not in blacklist]
         if len(filtered) != len(extra_skills):

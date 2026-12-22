@@ -2,6 +2,12 @@ skills:
 #  - name: bocha_search
 #    directory: ./skills/bocha_search
 #    description: "使用博查搜索引擎获取网上的知识和最新信息。适用于查询新闻、科技资讯、天气预报、股票行情等需要实时数据的场景。"
+  - name: image_gen
+    directory: ./skills/image_gen
+    description: "调用图像生成模型（qwen-image-2.1-turbo）根据文字描述生成图片，自动保存为会话工作区文件。"
+  - name: format_convert
+    directory: ./skills/format_convert
+    description: "文件格式转换：PDF 转 Word（保留版面）、PDF 转 Markdown（含图片）、PDF 转图片、Word/Excel/PPT 转 PDF（LibreOffice 保真）、提取 PDF 内嵌图片。"
   - name: chart_renderer
     directory: ./skills/chart_renderer
     description: "智能图表渲染技能，根据数据特征自动选择最合适的图表类型并通过工具渲染。"

@@ -149,6 +149,11 @@ MINERU_BASE_URL = os.getenv("MINERU_BASE_URL", "")
 BOCHA_API_BASE = os.getenv("BOCHA_API_BASE", "https://api.bocha.cn")
 BOCHA_API_KEY = os.getenv("BOCHA_API_KEY", "")
 
+# Qwen 图像生成配置：内网 OpenAI 兼容服务基础地址与 API key
+# （key 留空则 generate_image 工具返回未配置提示；端点 /v1/images/generations 由代码拼接）
+QWEN_IMAGE_API_BASE = os.getenv("QWEN_IMAGE_API_BASE", "")
+QWEN_IMAGE_API_KEY = os.getenv("QWEN_IMAGE_API_KEY", "")
+
 # ---- 安全敏感内容检测配置 ----
 # 安全审核总开关（false 时输入输出均不做安全审核）
 SENSITIVE_ENABLED = os.getenv("SENSITIVE_ENABLED", "true").strip().lower() in (

@@ -1,9 +1,16 @@
-"""上传原件工具：.doc（antiword）/.xls（xlrd）读取 + 原件按需恢复。
+"""上传原件工具：.doc / .xls 读取 + 原件按需恢复。
 
 沙箱重建后 ``uploads_raw/`` 默认不回填，模型需要原件时先调用
 RestoreUploadOriginal 从后端持久化目录恢复单个文件，再读取。
 .docx/.xlsx 已由 MinerU 解析成 ``uploads/`` 下的 Markdown，通常无需原件。
+
+读取链路（宿主 LibreOffice 优先，保留表格结构与图片位置信息）：
+- .doc → 宿主 soffice 转 .docx → python-docx 按原文档顺序抽取段落与表格
+- .xls → 宿主 soffice 转 .xlsx → openpyxl 读取单元格值
+- LibreOffice 不可用或转换失败时回退沙箱旧链路（antiword / xlrd，
+  仅纯文本/纯数值，表格结构丢失）
 """
+import asyncio
 import logging
 import shlex
 
@@ -77,6 +84,73 @@ def _resolve_upload_path(adapter, file_path: str) -> str:
     return f"{workdir}/{rel}"
 
 
+def _extract_docx_text(data: bytes) -> str:
+    """按原文档顺序抽取 docx 的段落与表格（同步阻塞，经 to_thread 调用）。
+
+    表格以「单元格 | 单元格」逐行输出（合并单元格的文本会在每个
+    合并位置重复出现），保留原文档的段落-表格交错顺序。
+    """
+    import io
+
+    from docx import Document
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
+
+    doc = Document(io.BytesIO(data))
+    parts: list[str] = []
+    for child in doc.element.body.iterchildren():
+        tag = child.tag.rsplit("}", 1)[-1]
+        if tag == "p":
+            text = Paragraph(child, doc).text.strip()
+            if text:
+                parts.append(text)
+        elif tag == "tbl":
+            table = Table(child, doc)
+            lines = []
+            for row in table.rows:
+                cells = [c.text.strip().replace("\n", " ") for c in row.cells]
+                lines.append(" | ".join(cells))
+            if lines:
+                parts.append("[表格]\n" + "\n".join(lines))
+    return "\n".join(parts)
+
+
+def _extract_xlsx_text(data: bytes, max_rows: int, sheet: str) -> str:
+    """抽取 xlsx 各工作表的单元格值（同步阻塞，经 to_thread 调用）。
+
+    输出格式与沙箱 xlrd 脚本一致：[Sheet: 名] + 行N: 值 | 值。
+    data_only=True 取公式计算结果（无缓存时为空）。
+    """
+    import io
+
+    from openpyxl import load_workbook
+
+    wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    names = list(wb.sheetnames)
+    if sheet:
+        if sheet not in names:
+            raise ValueError(f"工作表不存在：{sheet}；可选：{', '.join(names)}")
+        names = [sheet]
+    limit = max(1, int(max_rows))
+    out: list[str] = []
+    for name in names:
+        ws = wb[name]
+        out.append(f"[Sheet: {name}]")
+        count = 0
+        truncated = False
+        for row in ws.iter_rows(values_only=True):
+            count += 1
+            if count > limit:
+                truncated = True
+                break
+            out.append(f"行{count}: " + " | ".join(
+                "" if v is None else str(v) for v in row
+            ))
+        if truncated:
+            out.append(f"……仅显示前 {limit} 行")
+    return "\n".join(out)
+
+
 def create_upload_reader_tools(adapter, restore_fn=None) -> list:
     """创建 ReadDoc / ReadXls 两个 FunctionTool（闭包绑定当前沙箱）。
 
@@ -84,10 +158,36 @@ def create_upload_reader_tools(adapter, restore_fn=None) -> list:
     避免模型直接读 ReadDoc/ReadXls 时因 uploads_raw/ 为空而报找不到文件。
     """
 
-    async def read_doc(file_path: str) -> ToolChunk:
-        """读取 .doc（Word 97-2003）上传原件的文本内容。
+    async def _restore_if_missing(abs_path: str, label: str) -> str | None:
+        """原件缺失时自动恢复；返回错误文案，无错误返回 None。"""
+        if restore_fn is None:
+            return None
+        probe = await adapter.bash(f"test -f {shlex.quote(abs_path)}")
+        if probe.get("exit_code") == 0:
+            return None
+        try:
+            await restore_fn(abs_path.rsplit("/", 1)[-1])
+        except ValueError as exc:
+            return f"读取失败：{exc}"
+        except Exception:
+            logger.warning("[upload_reader] 自动恢复 %s 原件失败", label, exc_info=True)
+            return "读取失败：原件恢复异常，请稍后重试。"
+        return None
 
-        仅在 .doc 无法通过 MinerU 解析、且用户需要读取原件时调用。
+    async def _read_original_bytes(abs_path: str) -> bytes | None:
+        """经 HTTP 文件通道读取沙箱原件二进制；失败返回 None（走回退链路）。"""
+        try:
+            return await adapter.read_bytes(abs_path)
+        except Exception:
+            logger.warning(
+                "[upload_reader] 读取原件字节失败 %s", abs_path, exc_info=True
+            )
+            return None
+
+    async def read_doc(file_path: str) -> ToolChunk:
+        """读取 .doc（Word 97-2003）上传原件的内容（含表格结构）。
+
+        仅在 .doc 的 uploads/ 解析副本缺失、失败或用户明确要求读原件时调用。
         .docx 请直接读取 uploads/ 下已解析的 Markdown，不要调用本工具。
 
         Args:
@@ -98,17 +198,27 @@ def create_upload_reader_tools(adapter, restore_fn=None) -> list:
         except ValueError as exc:
             return _text_chunk(f"读取失败：{exc}")
 
+        err = await _restore_if_missing(abs_path, ".doc")
+        if err:
+            return _text_chunk(err)
+
+        # 首选宿主 LibreOffice 链路：保留段落-表格顺序与表格结构
+        data = await _read_original_bytes(abs_path)
+        if data:
+            try:
+                from app.services.soffice_service import aconvert_bytes
+
+                docx = await aconvert_bytes(data, ".docx", "source.doc")
+                text = await asyncio.to_thread(_extract_docx_text, docx)
+                return _text_chunk(_truncate(text or "(空文档)"))
+            except Exception:
+                logger.warning(
+                    "[upload_reader] LibreOffice 读取 .doc 失败，回退 antiword",
+                    exc_info=True,
+                )
+
+        # 回退：沙箱 antiword（纯文本，表格结构丢失）
         quoted = shlex.quote(abs_path)
-        if restore_fn is not None:
-            probe = await adapter.bash(f"test -f {quoted}")
-            if probe.get("exit_code") != 0:
-                try:
-                    await restore_fn(abs_path.rsplit("/", 1)[-1])
-                except ValueError as exc:
-                    return _text_chunk(f"读取失败：{exc}")
-                except Exception:
-                    logger.warning("[upload_reader] 自动恢复 .doc 原件失败", exc_info=True)
-                    return _text_chunk("读取失败：原件恢复异常，请稍后重试。")
         result = await adapter.bash(f"antiword -m UTF-8.txt {quoted}")
         if result["exit_code"] != 0:
             # 兼容未安装 UTF-8 映射文件的镜像
@@ -119,8 +229,8 @@ def create_upload_reader_tools(adapter, restore_fn=None) -> list:
         stderr = (result.get("stderr") or "").lower()
         if "not found" in stderr or result["exit_code"] == 127:
             return _text_chunk(
-                "读取 .doc 失败：当前沙箱未安装 antiword。"
-                "请将文件另存为 .docx 后重新上传，或联系管理员更新沙箱镜像。"
+                "读取 .doc 失败：当前环境未安装 LibreOffice/antiword。"
+                "请将文件另存为 .docx 后重新上传，或联系管理员更新镜像。"
             )
         return _text_chunk(f"读取 .doc 失败：{result.get('stderr') or '未知错误'}")
 
@@ -129,7 +239,7 @@ def create_upload_reader_tools(adapter, restore_fn=None) -> list:
     ) -> ToolChunk:
         """读取 .xls（Excel 97-2003）上传原件的表格内容。
 
-        仅在 .xls 无法通过 MinerU 解析、或需要读取原始单元格数据时调用。
+        仅在 .xls 的 uploads/ 解析副本缺失、失败或需要读取原始单元格数据时调用。
         .xlsx 请直接读取 uploads/ 下已解析的 Markdown，不要调用本工具。
 
         Args:
@@ -142,17 +252,34 @@ def create_upload_reader_tools(adapter, restore_fn=None) -> list:
         except ValueError as exc:
             return _text_chunk(f"读取失败：{exc}")
 
-        if restore_fn is not None:
-            probe = await adapter.bash(f"test -f {shlex.quote(abs_path)}")
-            if probe.get("exit_code") != 0:
-                try:
-                    await restore_fn(abs_path.rsplit("/", 1)[-1])
-                except ValueError as exc:
-                    return _text_chunk(f"读取失败：{exc}")
-                except Exception:
-                    logger.warning("[upload_reader] 自动恢复 .xls 原件失败", exc_info=True)
-                    return _text_chunk("读取失败：原件恢复异常，请稍后重试。")
+        err = await _restore_if_missing(abs_path, ".xls")
+        if err:
+            return _text_chunk(err)
 
+        # 首选宿主 LibreOffice 链路：openpyxl 读转换后的 .xlsx
+        data = await _read_original_bytes(abs_path)
+        if data:
+            try:
+                from app.services.soffice_service import aconvert_bytes
+
+                try:
+                    max_rows_value = max(1, int(max_rows))
+                except (TypeError, ValueError):
+                    max_rows_value = 200
+                xlsx = await aconvert_bytes(data, ".xlsx", "source.xls")
+                text = await asyncio.to_thread(
+                    _extract_xlsx_text, xlsx, max_rows_value, sheet or ""
+                )
+                return _text_chunk(_truncate(text or "(空表格)"))
+            except ValueError as exc:
+                return _text_chunk(f"读取 .xls 失败：{exc}")
+            except Exception:
+                logger.warning(
+                    "[upload_reader] LibreOffice 读取 .xls 失败，回退 xlrd",
+                    exc_info=True,
+                )
+
+        # 回退：沙箱 xlrd 脚本
         try:
             await adapter.write(_XLS_SCRIPT_PATH, _XLS_SCRIPT)
         except Exception:

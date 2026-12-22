@@ -4,7 +4,9 @@
 - 图片/文档/pdf/表格 → MinerU（提交 + 轮询，逻辑迁移自原 tools/mineru_tools.py）
 - 音频 → OpenAI 兼容 /v1/chat/completions（音频 base64 data URI 传入，默认 Qwen3-ASR-1.7B）
 - 纯文本 → 直接解码
-- .doc / .xls 旧版 Office → 不解析，原件落工作区 uploads_raw/，由 ReadDoc/ReadXls 工具读取
+- .doc / .xls / .ppt 旧版 Office → 先经宿主 LibreOffice 升级为新格式
+  （.docx/.xlsx/.pptx）再走 MinerU；LibreOffice 不可用或转换失败时回退
+  旧口径：原件落工作区 uploads_raw/，由 ReadDoc/ReadXls 工具读取
 - 其余 → 只入库不解析（不注入提示词）
 
 成功与失败都写 parsed_content：失败/超时写入提示文案，
@@ -106,6 +108,10 @@ _MINERU_TIMEOUT_MSG = "解析超时，MinerU服务暂时无法解析该文件"
 _ASR_TIMEOUT_MSG = "解析超时，音频解析服务暂时无法解析该文件"
 
 
+# 旧版 Office 二进制格式 → 升级目标格式（宿主 LibreOffice 转换后走 MinerU）
+_LEGACY_UPGRADE = {".doc": ".docx", ".xls": ".xlsx", ".ppt": ".pptx"}
+
+
 def classify_parse_type(media_type: str, filename: str) -> str:
     """按 media_type（优先）与扩展名（兜底）判定解析方式。
 
@@ -113,9 +119,9 @@ def classify_parse_type(media_type: str, filename: str) -> str:
         "mineru" | "asr" | "plain_text" | "legacy" | "none"
     """
     ext = Path(filename or "").suffix.lower()
-    # 旧版 Office 二进制格式：MinerU 无法可靠解析，保留原件交给
-    # ReadDoc / ReadXls 工具直接读取。
-    if ext in {".doc", ".xls"}:
+    # 旧版 Office 二进制格式：先经 LibreOffice 升级为新格式再走 MinerU；
+    # 升级失败时回退 ReadDoc / ReadXls 读取原件（见 _parse_and_store）。
+    if ext in _LEGACY_UPGRADE:
         return "legacy"
     if (media_type or "").startswith("audio/") or ext in _AUDIO_EXTENSIONS:
         return "asr"
@@ -313,6 +319,35 @@ async def transcribe_audio(content: bytes, filename: str, file_id: int | None = 
         return f"解析失败，音频解析服务暂时无法解析该文件（{e}）"
 
 
+async def _try_upgrade_legacy(content: bytes, filename: str) -> tuple[bytes, str] | None:
+    """旧版 Office（.doc/.xls/.ppt）经宿主 LibreOffice 升级为新格式。
+
+    Returns:
+        (新格式 bytes, 新文件名) ；LibreOffice 不可用或转换失败时返回 None
+        （异常只告警，由调用方回退旧口径）。
+    """
+    ext = Path(filename or "").suffix.lower()
+    target = _LEGACY_UPGRADE.get(ext)
+    if not target or not content:
+        return None
+    try:
+        from app.services.soffice_service import aconvert_bytes
+
+        modern = await aconvert_bytes(content, target, f"source{ext}")
+    except Exception:
+        logger.warning(
+            "[upload-parse] 旧版 Office 升级转换失败，回退原件读取 %s",
+            filename, exc_info=True,
+        )
+        return None
+    new_name = str(Path(filename).with_suffix(target))
+    logger.info(
+        "[upload-parse] 旧版 Office 已升级 %s → %s (%d → %d 字节)",
+        filename, new_name, len(content), len(modern),
+    )
+    return modern, new_name
+
+
 async def _parse_and_store(
     dao, file_id: int, content: bytes, filename: str, parse_type: str,
     session_id: Optional[str] = None,
@@ -325,15 +360,27 @@ async def _parse_and_store(
         await save_original(session_id, file_id, filename, content)
 
     if parse_type == "legacy":
-        ext = Path(filename or "").suffix.lower()
-        tool = "ReadDoc" if ext == ".doc" else "ReadXls"
-        await dao.update_parse_result(
-            file_id,
-            "completed",
-            f"该文件为旧版 Office 格式（{ext}），无法直接解析为 Markdown。"
-            f"原件已保存到工作区 uploads_raw/ 下，请调用 {tool} 工具读取原件内容。",
-        )
-        return
+        upgraded = await _try_upgrade_legacy(content, filename)
+        if upgraded is not None:
+            # 升级成功：改走 MinerU 常规解析（提交文件名用新扩展名，
+            # 解析结果仍写回原上传记录；原件已按原格式保存到持久化目录）
+            content, filename = upgraded
+            parse_type = "mineru"
+        else:
+            ext = Path(filename or "").suffix.lower()
+            tool = {"doc": "ReadDoc", "xls": "ReadXls"}.get(ext.lstrip("."))
+            if tool:
+                hint = (
+                    f"该文件为旧版 Office 格式（{ext}），无法直接解析为 Markdown。"
+                    f"原件已保存到工作区 uploads_raw/ 下，请调用 {tool} 工具读取原件内容。"
+                )
+            else:
+                hint = (
+                    f"该文件为旧版 PowerPoint 格式（{ext}），暂时无法解析。"
+                    "请让用户将其另存为 .pptx 后重新上传。"
+                )
+            await dao.update_parse_result(file_id, "completed", hint)
+            return
 
     from app.services.langfuse_service import derive_trace_id, get_current_langfuse
 

@@ -40,11 +40,17 @@ _MOCK_USERS = {
         },
         "permissions": {
             "agent_whitelist": [
-                {"id": "123", "name": "制度问答", "show": 1},
+                {
+                    "id": "123",
+                    "name": "制度问答",
+                    "show": 1,
+                    "description": "解答公司内部制度相关问题",
+                },
                 {
                     "id": "999",
                     "name": "生成PPT智能体",
                     "show": 0,
+                    "description": "帮您生成精美PPT",
                     # mcpClientConfig 示例（联调时替换为真实 MCP 服务地址）
                     "mcpClientConfig": {
                         "code": "ppt_mcp",
@@ -54,10 +60,11 @@ _MOCK_USERS = {
                         "authorization": "Bearer demo-token",
                     },
                 },
-                
+
             ],
             "skill_blacklist": [
                 {"id": "456", "name": "博查搜索", "code": "bocha_search"},
+                {"id": "789", "name": "图像生成", "code": "image_gen"},
             ],
         },
     },
@@ -73,11 +80,17 @@ _MOCK_USERS = {
         },
         "permissions": {
             "agent_whitelist": [
-                {"id": "123", "name": "制度问答", "show": "1"},
+                {
+                    "id": "123",
+                    "name": "制度问答",
+                    "show": "1",
+                    "description": "解答公司内部制度相关问题",
+                },
                 {
                     "id": "999",
                     "name": "生成PPT智能体",
                     "show": 0,
+                    "description": "帮您生成精美PPT",
                     # mcpClientConfig 示例（联调时替换为真实 MCP 服务地址）
                     "mcpClientConfig": {
                         "code": "ppt_mcp",
@@ -91,6 +104,7 @@ _MOCK_USERS = {
                     "id": "1000",
                     "name": "联网搜索智能体",
                     "show": 0,
+                    "description": "联网搜索最新资讯与知识",
                     # 百度千帆 AI Search MCP（真实服务，联调用）
                     "mcpClientConfig": {
                         "code": "aisearch_mcp",

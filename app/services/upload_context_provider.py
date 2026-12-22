@@ -34,7 +34,7 @@ _UPLOAD_WAIT_POLL_INTERVAL = 1.0
 _UPLOAD_STILL_PARSING_HINTS = {
     "mineru": "该文件仍在解析中（MinerU 解析尚未完成），请告知用户稍后重试，不要声称该文件解析失败或超时。",
     "asr": "该文件仍在解析中（音频转写尚未完成），请告知用户稍后重试，不要声称该文件解析失败或超时。",
-    "legacy": "该文件为旧版 Office 格式（.doc/.xls）。请先调用 RestoreUploadOriginal 恢复原件（参数为原文件名），再用 ReadDoc/ReadXls 读取。",
+    "legacy": "该文件为旧版 Office 格式（.doc/.xls/.ppt），正在经 LibreOffice 转换并解析中，请告知用户稍后重试，不要声称该文件解析失败或超时。",
 }
 _UPLOAD_STILL_PARSING_HINT_DEFAULT = (
     "该文件仍在解析中，请告知用户稍后重试，不要声称该文件解析失败或超时。"

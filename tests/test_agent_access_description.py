@@ -1,8 +1,11 @@
-"""登录返回 agent_access 附带 description（取自 /api/intents 意图 definition）的测试。
+"""登录返回 agent_access 附带 description / placeholder 的测试。
+
+description 取 mng 登录接口 agent_whitelist 各项下发的智能体描述（原样透传）；
+placeholder 取 /api/intents 意图 definition（前端输入框占位文案）。
 
 覆盖：
 - mng_service.build_agent_definition_map 的映射构建规则
-- auth._build_auth_success 对 agent_access 的 description 注入与 Redis 持久化
+- auth._enrich_agent_access 对 agent_whitelist 的 placeholder 注入与 Redis 持久化
 - orchestrator 缺失 / 融合失败时的降级行为
 """
 import copy
@@ -79,19 +82,21 @@ class TestEnrichAgentAccess:
         permissions = {
             "agent_whitelist": [
                 {"id": "123", "name": "制度问答", "show": 1},
-                {"id": "999", "name": "生成PPT智能体", "show": 0},
+                {"id": "999", "name": "生成PPT智能体", "show": 0,
+                 "description": "帮您生成精美PPT"},
             ],
             "skill_blacklist": [],
         }
         original = permissions["agent_whitelist"][0]
         _enrich_agent_access(permissions, {"999": "用于生成精美ppt"})
         enriched = permissions["agent_whitelist"]
-        # 匹配项注入 description
-        assert enriched[1]["description"] == "用于生成精美ppt"
+        # 匹配项注入 placeholder；mng 下发的 description 原样保留
+        assert enriched[1]["placeholder"] == "用于生成精美ppt"
+        assert enriched[1]["description"] == "帮您生成精美PPT"
         assert enriched[1]["name"] == "生成PPT智能体"
-        # 未匹配项保持原对象（无 description 字段）
+        # 未匹配项保持原对象（无 placeholder 字段）
         assert enriched[0] is original
-        assert "description" not in enriched[0]
+        assert "placeholder" not in enriched[0]
 
     def test_noop_on_empty_definitions(self):
         permissions = {"agent_whitelist": [{"id": "1"}]}
@@ -117,8 +122,10 @@ _RESULT = {
     },
     "permissions": {
         "agent_whitelist": [
-            {"id": "123", "name": "制度问答", "show": 1},
-            {"id": "999", "name": "生成PPT智能体", "show": 0},
+            {"id": "123", "name": "制度问答", "show": 1,
+             "description": "解答公司内部制度相关问题"},
+            {"id": "999", "name": "生成PPT智能体", "show": 0,
+             "description": "帮您生成精美PPT"},
         ],
         "skill_blacklist": [],
     },
@@ -163,21 +170,26 @@ class TestBuildAuthSuccess:
 
         agent_access = resp["data"]["agent_access"]
         by_id = {a["id"]: a for a in agent_access}
-        assert by_id["999"]["description"] == "用于生成精美ppt"
-        # "制度问答" 项被合并为统一的 regulations_agent
-        assert by_id["regulations_agent"]["description"] == (
-            _MERGED_REGULATIONS_AGENT["description"]
-        )
+        # description 取 mng 下发的智能体描述，placeholder 取意图 definition
+        assert by_id["999"]["description"] == "帮您生成精美PPT"
+        assert by_id["999"]["placeholder"] == "用于生成精美ppt"
+        # "制度问答" 项被合并为统一的 regulations_agent：
+        # description 取首个非空 mng 描述；placeholder 无 definition 注入为空
+        assert by_id["regulations_agent"]["description"] == "解答公司内部制度相关问题"
+        assert by_id["regulations_agent"]["placeholder"] == ""
         assert "123" not in by_id
         # 返回前端保留 show（前端据此决定是否渲染入口）；合并项无 show
         assert by_id["999"]["show"] == 0
         assert "show" not in by_id["regulations_agent"]
 
-        # 存 Redis 的是已 enrich 且未合并的 permissions
+        # 存 Redis 的是已 enrich（placeholder 注入）且未合并的 permissions
         saved = save_mock.await_args.args[2]
         saved_by_id = {a["id"]: a for a in saved["agent_whitelist"]}
-        assert saved_by_id["999"]["description"] == "用于生成精美ppt"
+        assert saved_by_id["999"]["placeholder"] == "用于生成精美ppt"
+        assert saved_by_id["999"]["description"] == "帮您生成精美PPT"
         assert "123" in saved_by_id  # 原始制度问答项保留
+        assert saved_by_id["123"]["description"] == "解答公司内部制度相关问题"
+        assert "placeholder" not in saved_by_id["123"]
         # Redis 原始权限仍含 show、未做空串兜底
         assert all("show" in a for a in saved["agent_whitelist"])
 
@@ -192,11 +204,11 @@ class TestBuildAuthSuccess:
         # 制度问答合并为 1 项 + 生成PPT 1 项
         assert len(agent_access) == 2
         by_id = {a["id"]: a for a in agent_access}
-        # 合并项 description 为统一文案；其余项 description 兜底空串
-        assert by_id["regulations_agent"]["description"] == (
-            _MERGED_REGULATIONS_AGENT["description"]
-        )
-        assert by_id["999"]["description"] == ""
+        # 降级路径（无 enrich）：description 仍取 mng 下发，placeholder 兜底空串
+        assert by_id["999"]["description"] == "帮您生成精美PPT"
+        assert by_id["999"]["placeholder"] == ""
+        assert by_id["regulations_agent"]["description"] == "解答公司内部制度相关问题"
+        assert by_id["regulations_agent"]["placeholder"] == ""
         # 返回前端保留 show（前端据此决定是否渲染入口）；合并项无 show
         assert by_id["999"]["show"] == 0
         assert "show" not in by_id["regulations_agent"]
@@ -211,13 +223,14 @@ class TestBuildAuthSuccess:
 
         agent_access = resp["data"]["agent_access"]
         by_id = {a["id"]: a for a in agent_access}
-        assert by_id["999"]["description"] == ""
-        assert by_id["regulations_agent"]["description"] == (
-            _MERGED_REGULATIONS_AGENT["description"]
-        )
-        # 权限仍正常保存（未 enrich、未合并）
+        assert by_id["999"]["description"] == "帮您生成精美PPT"
+        assert by_id["999"]["placeholder"] == ""
+        assert by_id["regulations_agent"]["description"] == "解答公司内部制度相关问题"
+        assert by_id["regulations_agent"]["placeholder"] == ""
+        # 权限仍正常保存（未 enrich、未合并；mng description 原样保留）
         saved = save_mock.await_args.args[2]
-        assert all("description" not in a for a in saved["agent_whitelist"])
+        assert all("placeholder" not in a for a in saved["agent_whitelist"])
+        assert all(a.get("description") for a in saved["agent_whitelist"])
         assert len(saved["agent_whitelist"]) == 2
 
 
@@ -226,22 +239,55 @@ class TestBuildAuthSuccess:
 class TestMergeRegulationsAgents:
     def test_merge_multiple_regulations_agents(self):
         whitelist = [
-            {"id": "111", "name": "通用问答", "show": 1},
-            {"id": "123", "name": "金科制度问答", "show": 1},
-            {"id": "456", "name": "信科制度问答", "show": 1},
-            {"id": "999", "name": "生成PPT智能体", "show": 0},
+            {"id": "111", "name": "通用问答", "show": 1,
+             "placeholder": "有什么可以帮您", "description": "通用问答描述"},
+            {"id": "123", "name": "金科制度问答", "show": 1,
+             "placeholder": "", "description": ""},
+            {"id": "456", "name": "信科制度问答", "show": 1,
+             "placeholder": "请输入您想咨询的制度问题",
+             "description": "解答信科制度相关问题"},
+            {"id": "999", "name": "生成PPT智能体", "show": 0,
+             "placeholder": "请输入您想生成的PPT主题",
+             "description": "帮您生成精美PPT"},
         ]
         merged = _merge_regulations_agents(whitelist)
 
-        # 金科+信科合并为 1 项，位于首个命中原项位置；其余项原顺序保留
+        # 金科+信科合并为 1 项，位于首个命中原项位置；其余项原顺序保留；
+        # 合并项 placeholder/description 均取各项首个非空值
         assert merged == [
-            {"id": "111", "name": "通用问答", "show": 1},
-            dict(_MERGED_REGULATIONS_AGENT),
-            {"id": "999", "name": "生成PPT智能体", "show": 0},
+            {"id": "111", "name": "通用问答", "show": 1,
+             "placeholder": "有什么可以帮您", "description": "通用问答描述"},
+            {"id": "regulations_agent", "name": "制度问答",
+             "description": "解答信科制度相关问题",
+             "placeholder": "请输入您想咨询的制度问题"},
+            {"id": "999", "name": "生成PPT智能体", "show": 0,
+             "placeholder": "请输入您想生成的PPT主题",
+             "description": "帮您生成精美PPT"},
         ]
-        assert merged[1]["id"] == "regulations_agent"
-        assert merged[1]["name"] == "制度问答"
-        assert merged[1]["description"] == "根据公司内部制度文件知识库回答问题"
+        # 多个制度问答智能体：placeholder 与 description 各取首个非空
+        assert merged[1]["placeholder"] == "请输入您想咨询的制度问题"
+        assert merged[1]["description"] == "解答信科制度相关问题"
+
+    def test_merge_placeholder_all_empty(self):
+        merged = _merge_regulations_agents([
+            {"id": "123", "name": "金科制度问答",
+             "placeholder": "", "description": "解答金科制度相关问题"},
+            {"id": "456", "name": "信科制度问答",
+             "placeholder": "", "description": ""},
+        ])
+        assert len(merged) == 1
+        assert merged[0]["placeholder"] == ""
+        # placeholder 全空为空串；description 取首个非空 mng 描述
+        assert merged[0]["description"] == "解答金科制度相关问题"
+
+    def test_merge_all_empty_fallback_constant(self):
+        # placeholder 与 description 全为空：placeholder 空串，
+        # description 兜底统一文案（保持前端显示不退化）
+        merged = _merge_regulations_agents([
+            {"id": "123", "name": "金科制度问答", "show": 1},
+        ])
+        assert merged[0]["placeholder"] == ""
+        assert merged[0]["description"] == _MERGED_REGULATIONS_AGENT["description"]
 
     def test_no_hit_returns_original(self):
         whitelist = [{"id": "1", "name": "通用问答"}]
@@ -256,7 +302,11 @@ class TestMergeRegulationsAgents:
             {"id": "123", "name": "制度问答"},
             None,
         ])
-        assert merged == ["bad-item", dict(_MERGED_REGULATIONS_AGENT), None]
+        assert merged == [
+            "bad-item",
+            dict(_MERGED_REGULATIONS_AGENT, placeholder=""),
+            None,
+        ]
 
     def test_returned_item_not_polluting_constant(self):
         merged = _merge_regulations_agents([{"id": "123", "name": "制度问答"}])
@@ -274,14 +324,16 @@ class TestNormalizeAgentAccess:
     def test_fill_empty_description_and_keep_show(self):
         items = [
             {"id": "111", "name": "通用问答", "show": 1},
-            {"id": "999", "name": "生成PPT智能体", "show": 0, "description": "用于生成精美ppt"},
+            {"id": "999", "name": "生成PPT智能体", "show": 0,
+             "description": "用于生成精美ppt", "placeholder": "请输入您想生成的PPT主题"},
             {"id": "222", "name": "无show无描述"},
         ]
         normalized = _normalize_agent_access(items)
         assert normalized == [
-            {"id": "111", "name": "通用问答", "show": 1, "description": ""},
-            {"id": "999", "name": "生成PPT智能体", "show": 0, "description": "用于生成精美ppt"},
-            {"id": "222", "name": "无show无描述", "description": ""},
+            {"id": "111", "name": "通用问答", "show": 1, "description": "", "placeholder": ""},
+            {"id": "999", "name": "生成PPT智能体", "show": 0,
+             "description": "用于生成精美ppt", "placeholder": "请输入您想生成的PPT主题"},
+            {"id": "222", "name": "无show无描述", "description": "", "placeholder": ""},
         ]
 
     def test_drop_mcp_client_config(self):
@@ -290,18 +342,20 @@ class TestNormalizeAgentAccess:
             "mcpClientConfig": {"authorization": "Bearer secret"},
         }]
         assert _normalize_agent_access(items) == [
-            {"id": "999", "name": "生成PPT智能体", "show": 0, "description": ""}
+            {"id": "999", "name": "生成PPT智能体", "show": 0,
+             "description": "", "placeholder": ""}
         ]
 
     def test_none_description_filled_with_empty_string(self):
         assert _normalize_agent_access(
             [{"id": "1", "name": "a", "show": 1, "description": None}]
-        ) == [{"id": "1", "name": "a", "show": 1, "description": ""}]
+        ) == [{"id": "1", "name": "a", "show": 1, "description": "", "placeholder": ""}]
 
     def test_keeps_other_fields(self):
         item = {"id": "1", "name": "a", "show": 1, "extra": "keep-me"}
         assert _normalize_agent_access([item]) == [
-            {"id": "1", "name": "a", "show": 1, "extra": "keep-me", "description": ""}
+            {"id": "1", "name": "a", "show": 1, "extra": "keep-me",
+             "description": "", "placeholder": ""}
         ]
 
     def test_non_dict_items_kept_as_is(self):

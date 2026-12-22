@@ -12,11 +12,13 @@ ALLOWED_EXTENSIONS: frozenset[str] = frozenset({
     # 演示
     "ppt", "pptx",
     # 图片
-    "png", "jpg", "jpeg","vue","java","sql",
+    "png", "jpg", "jpeg", "webp", "gif", "bmp",
+    # 代码
+    "vue", "java", "sql",
     # 网页与代码
     "html", "css", "js", "py","json","yml","yaml","sh",
     # 压缩包
-    "zip", "rar", "7z", "tar", "gz", "tgz",
+    "zip", "tar", "gz", "tgz",
 })
 
 

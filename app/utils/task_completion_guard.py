@@ -1,7 +1,8 @@
 """防止 ReAct 把明确的执行承诺当作最终答案；不以缺少工具调用判断失败。"""
+import hashlib
 import logging
 import re
-from typing import Any, AsyncGenerator, Callable
+from typing import Any, AsyncGenerator, Callable, Optional
 
 from agentscope.message import HintBlock, Msg
 from agentscope.middleware import MiddlewareBase
@@ -130,3 +131,93 @@ class TaskCompletionGuard(MiddlewareBase):
                 ),
             ))
             # 不 yield 候选 Msg：SDK final_msg 保持 None，继续原 ReAct 循环。
+
+
+def _reply_signature(item: Msg) -> Optional[str]:
+    """提取一轮 assistant 输出的稳定签名：正文 + 工具调用（名称与参数）。
+
+    thinking/hint 等块不参与——思考内容可变而文本与工具调用完全相同即为打转；
+    签名用 sha1，避免长参数原文比较。无文本且无工具调用时返回 None。
+    """
+    parts = []
+    for b in item.content:
+        btype = getattr(b, "type", None)
+        if btype == "text":
+            parts.append(("text", getattr(b, "text", "")))
+        elif btype == "tool_use":
+            parts.append((
+                "tool_use",
+                getattr(b, "tool_name", None) or getattr(b, "name", ""),
+                str(getattr(b, "input", None) or getattr(b, "arguments", None) or ""),
+            ))
+    if not parts:
+        return None
+    return hashlib.sha1(
+        repr(parts).encode("utf-8", "surrogatepass")
+    ).hexdigest()
+
+
+class RepetitionBreaker(MiddlewareBase):
+    """同一 reply 内连续多轮输出完全相同（正文与工具调用全同）时干预。
+
+    与工具层同参熔断（Bash/Write）互补：工具层只认单个工具的同参重复，
+    这里覆盖跨步骤的整体打转（同一文本+同一组工具调用被反复重放）。
+    阶梯式处理，不掐断对话流：
+    - 第 max_repeats 轮起：向该轮 assistant 消息追加 HintBlock，要求停止
+      重复、基于已有结果给出最终回答（模型一般 1~2 轮内自然收尾）；
+    - 提示 max_continuations 轮后仍完全相同：抛 IncompleteTaskError，
+      走编排既有异常路径收尾（对应干预阶梯的最后一级）。
+    """
+
+    def __init__(self, max_repeats: int = 3, max_continuations: int = 2):
+        self.max_repeats = max_repeats
+        self.max_continuations = max_continuations
+        self._reply_id = None
+        self._last_sig = None
+        self._repeat = 0
+
+    async def on_reasoning(
+        self, agent: Any, input_kwargs: dict, next_handler: Callable[..., AsyncGenerator]
+    ) -> AsyncGenerator[Any, None]:
+        if self._reply_id != agent.state.reply_id:
+            self._reply_id = agent.state.reply_id
+            self._last_sig = None
+            self._repeat = 0
+        async for item in next_handler(**input_kwargs):
+            if (
+                isinstance(item, Msg)
+                and item.role == "assistant"
+                and getattr(item, "finished_reason", None) in (None, "completed")
+                and getattr(input_kwargs.get("tool_choice"), "mode", None) != "none"
+            ):
+                sig = _reply_signature(item)
+                if sig:
+                    if sig == self._last_sig:
+                        self._repeat += 1
+                    else:
+                        self._last_sig = sig
+                        self._repeat = 1
+                    if self._repeat >= self.max_repeats:
+                        if self._repeat >= self.max_repeats + self.max_continuations:
+                            raise IncompleteTaskError(
+                                "任务中止：智能体连续多轮输出完全相同的内容与工具调用"
+                                "（疑似死循环），提示后仍未恢复。请重试或明确剩余操作。"
+                            )
+                        logger.warning(
+                            "智能体 %s 连续 %d 轮输出完全相同（reply=%s），"
+                            "已注入停止重复提示",
+                            agent.name, self._repeat, self._reply_id,
+                        )
+                        # 追加到本轮 assistant 消息：随 SDK 保存进入上下文，
+                        # 下一次模型调用可见；流式正文不受影响
+                        item.content.append(HintBlock(
+                            source="repetition_breaker",
+                            hint=(
+                                f"你已连续 {self._repeat} 轮输出完全相同的内容"
+                                "并调用完全相同的工具，这是无效重复。请立即停止："
+                                "不要再次原样执行相同操作；若内容或文件已生成，"
+                                "请检查后直接给出最终回答；若任务要求未达成，"
+                                "请改用不同方式，或说明已完成部分与具体阻碍。"
+                            ),
+                        ))
+            yield item

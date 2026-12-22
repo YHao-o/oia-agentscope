@@ -4,6 +4,7 @@
 [Bash(), Read(), Write(), Edit(), Glob(), Grep()] 等价的 FunctionTool 列表，
 供 AgentRegistry 透明使用。
 """
+import hashlib
 import logging
 from typing import Optional
 
@@ -14,6 +15,44 @@ from app.services.opensandbox_adapter import OpenSandboxToolAdapter
 from app.utils.event_serialization import sanitize_text
 
 logger = logging.getLogger(__name__)
+
+# 同一 Bash 命令连续执行的上限：达到后不再真正执行，只回喂提示
+# （模型拿到空输出/无用输出时会原样重发同一条命令，ReAct 会一直打转）
+MAX_CONSECUTIVE_SAME_BASH = 3
+
+
+class _SameCommandBreaker:
+    """Bash 同参连续调用熔断。
+
+    记录上一次执行的 (command, timeout) 及输出：连续命中同一命令达到上限后
+    直接返回提示与上次输出，逼模型换方式，避免单轮刷同一命令。
+    """
+
+    def __init__(self, max_repeat: int = MAX_CONSECUTIVE_SAME_BASH):
+        self._max_repeat = max_repeat
+        self._key = None
+        self._count = 0
+        self._last_output = ""
+
+    def count(self, key) -> int:
+        """记录一次调用，返回该命令连续被调用的次数（从 1 开始）。"""
+        if key == self._key:
+            self._count += 1
+        else:
+            self._key = key
+            self._count = 1
+            self._last_output = ""
+        return self._count
+
+    @property
+    def last_output(self) -> str:
+        return self._last_output
+
+    def remember(self, output: str) -> None:
+        self._last_output = output[:2000]
+
+    def tripped(self, count: int) -> bool:
+        return count > self._max_repeat
 
 
 def _text_chunk(text: str) -> ToolChunk:
@@ -40,6 +79,10 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
             return await operation(*args, **kwargs)
         return await checkpoint.run(operation, *args, **kwargs)
 
+    # 熔断状态随工具实例创建，天然按请求隔离，不跨轮记忆
+    bash_breaker = _SameCommandBreaker()
+    write_breaker = _SameCommandBreaker()
+
     async def opensandbox_bash(command: str, timeout: int = 120000) -> ToolChunk:
         """Executes a bash command in the OpenSandbox sandbox and returns its output.
 
@@ -47,6 +90,19 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
             command: The bash command to execute.
             timeout: Optional timeout in milliseconds (default: 120000).
         """
+        repeat = bash_breaker.count((command, timeout))
+        if bash_breaker.tripped(repeat):
+            logger.warning(
+                f"[OpenSandbox] 同一 Bash 命令连续调用 {repeat} 次，已熔断跳过执行: "
+                f"{command[:200]}"
+            )
+            last = bash_breaker.last_output or "(no output)"
+            return _text_chunk(
+                f"[熔断] 该命令已连续提交 {repeat - 1} 次且未产生新信息，"
+                f"本次未重复执行，结果与上一次相同：\n{last}\n\n"
+                "请不要再原样重发该命令，改用其他方式继续（如缩小范围、"
+                "换读取/解析方案、或直接把结果写入文件后再分段查看）。"
+            )
         result = await run_writer(adapter.bash, command, timeout=timeout // 1000)
         output_parts = []
         if result["stdout"]:
@@ -55,7 +111,9 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
             output_parts.append(f"[stderr]\n{result['stderr']}")
         if result["exit_code"] != 0:
             output_parts.append(f"[exit_code: {result['exit_code']}]")
-        return _text_chunk("\n".join(output_parts) if output_parts else "(no output)")
+        text = "\n".join(output_parts) if output_parts else "(no output)"
+        bash_breaker.remember(text)
+        return _text_chunk(text)
 
     async def opensandbox_read(file_path: str) -> ToolChunk:
         """Reads the content of a file in the sandbox.
@@ -78,8 +136,28 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
         """
         try:
             file_path = await adapter.workspace_file_target(file_path, create_parent=True)
+            # 同参熔断：(目标文件, 内容哈希) 连续重复说明模型在打转重写同一份内容；
+            # 与 Bash 同参熔断互补。回执带字数，给模型可自检的进度锚点
+            # （用户要求"压缩至 N 字"时可自行判断是否达成，不再无限重写）。
+            digest = hashlib.sha1(
+                content.encode("utf-8", "surrogatepass")
+            ).hexdigest()
+            repeat = write_breaker.count((file_path, digest))
+            if write_breaker.tripped(repeat):
+                logger.warning(
+                    f"[OpenSandbox] 同一 Write（相同目标与内容）已连续提交 "
+                    f"{repeat - 1} 次，已熔断跳过: {file_path} ({len(content)} chars)"
+                )
+                return _text_chunk(
+                    f"[熔断] 相同内容已连续写入 {repeat - 1} 次且完全一致，"
+                    f"本次未重复写入：{file_path}（当前约 {len(content)} 字符）。\n"
+                    "请不要再原样重写该文件。若任务要求（如字数、结构）未达成，"
+                    "请修改内容后再写入；若已满足要求，请检查文件后直接给出最终回答。"
+                )
             await run_writer(adapter.write, file_path, content)
-            return _text_chunk(f"Successfully wrote to {file_path}")
+            return _text_chunk(
+                f"Successfully wrote to {file_path} ({len(content)} chars)"
+            )
         except Exception as e:
             return _text_chunk(f"Error writing file: {e}")
 

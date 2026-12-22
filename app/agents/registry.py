@@ -21,7 +21,11 @@ from agentscope.tool import Toolkit
 
 from app.agents.base import AgentDefinition
 from app.intent.rewriter import _get_current_date_str
-from app.utils.task_completion_guard import TASK_COMPLETION_GUIDANCE, TaskCompletionGuard
+from app.utils.task_completion_guard import (
+    TASK_COMPLETION_GUIDANCE,
+    RepetitionBreaker,
+    TaskCompletionGuard,
+)
 logger = logging.getLogger(__name__)
 
 
@@ -525,7 +529,7 @@ class AgentRegistry:
             model=model,
             toolkit=toolkit,
             state=agent_state,
-            middlewares=[TaskCompletionGuard()],
+            middlewares=[TaskCompletionGuard(), RepetitionBreaker()],
             context_config=ContextConfig(
                 trigger_ratio=0.7,
                 reserve_ratio=0.4,
