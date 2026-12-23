@@ -604,6 +604,7 @@ async def _detect_and_emit_files(
     restored_files: Optional[dict] = None,
     completed_files: Optional[dict] = None,
     allowed_extensions: Optional[frozenset] = None,
+    delivered_files: Optional[list] = None,
 ) -> AsyncGenerator[str, None]:
     """检测本轮新文件并 yield files_generated 事件，随后持久化文件元信息。
 
@@ -639,6 +640,20 @@ async def _detect_and_emit_files(
                 ),
                 allowed_extensions,
             )
+            # 申报收窄：模型经 deliver_files 申报交付物时，仅返回申报且确实
+            # 生成（出现在快照差分与白名单内）的文件。申报为空或交集为空时
+            # 回退默认全量行为——模型不调用该工具时行为与既往完全一致
+            if delivered_files:
+                declared = {
+                    str(p).replace("\\", "/").lstrip("/") for p in delivered_files
+                }
+                kept = [p for p in new_files if p in declared]
+                if kept:
+                    new_files = kept
+                    logger.info(
+                        "[chat_service] 申报收窄生效 deliver=%r 返回=%r",
+                        sorted(declared), kept,
+                    )
             for rel_path in new_files:
                 if completed_files is not None and (
                     not SESSION_FILES_PERSIST_DIR or rel_path not in completed_files
@@ -1125,6 +1140,7 @@ async def generate_response(
             restored_files=round_state.restored_files,
             completed_files=completed_files,
             allowed_extensions=allowed,
+            delivered_files=round_state.delivered_files,
         )]
 
     # 输入围栏 403 预检任务（③.6 创建，与意图链路并行；None = 尚未创建）
@@ -1366,6 +1382,19 @@ async def generate_response(
                     ):
                         model_blocked = True
                         payload["message"] = SENSITIVE_BLOCK_MESSAGE
+                        event_str = (
+                            "data: "
+                            + json.dumps(payload, ensure_ascii=False)
+                            + "\n\n"
+                        )
+                    elif payload is not None and event_type.startswith("TOOL_"):
+                        # 工具调用旁白：统一改写为 tool_narration 透传（原始
+                        # 细分保存在 narration_type），前端折叠渲染、不进正文。
+                        # 可视组件不在此列：CUSTOM_COMPONENT / FEEDBACK_COMPONENT
+                        # 由下方解析段从原始 delta 提取后照常作为正文下发。
+                        # 解析段用本行上方取好的 event_type（原值），不受改写影响
+                        payload["type"] = "tool_narration"
+                        payload["narration_type"] = event_type
                         event_str = (
                             "data: "
                             + json.dumps(payload, ensure_ascii=False)

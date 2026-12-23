@@ -29,6 +29,9 @@ class RoundState:
     # 本轮上传原件的沙箱相对路径（uploads_raw/<原文件名>），
     # 供提示词列出可访问路径、格式转换工具标注输入来源使用（不强制替换）
     upload_originals: List[str] = field(default_factory=list)
+    # 模型经 deliver_files 工具申报的交付文件路径（累积）；轮末与快照
+    # 差分取交集收窄 files_generated，为空时回退默认白名单行为
+    delivered_files: List[str] = field(default_factory=list)
     # 已恢复历史文件的沙箱签名；未修改的恢复文件不重绑为本轮新产物。
     restored_files: dict[str, tuple[str, str]] = field(default_factory=dict)
     # 成功结束的写操作产生的版本，用于用户停止后的保守归档。

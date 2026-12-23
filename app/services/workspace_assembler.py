@@ -133,6 +133,7 @@ async def assemble_workspace_components(
     )
     from tools.policy_qa_tools import create_policy_qa_tool
     from tools.feedback_tools import create_feedback_tool
+    from tools.deliver_files_tools import create_deliver_files_tool
 
     # 工具层：根据后端选择 agentscope 原生工具 / OpenSandbox 桥接工具
     _chart_tools = [
@@ -220,6 +221,10 @@ async def assemble_workspace_components(
         + [policy_qa_tool, feedback_tool] + md_tools
         + upload_tools
     )
+    # 交付物申报工具（deliver_files）：模型声明交付清单，轮末收窄 files_generated
+    deliver_files_tool = create_deliver_files_tool(round_state)
+    if deliver_files_tool is not None:
+        all_tools.append(deliver_files_tool)
     # mng skill_blacklist：图像生成工具注入与技能装载收口、附加技能
     # 越权过滤共用同一份黑名单，提前读取
     blacklist = await _load_skill_blacklist(redis_client, user_id)

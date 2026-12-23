@@ -19,7 +19,7 @@
    - `ToolCallEndEvent(reply_id, tool_call_id)` → `{"type":"TOOL_CALL_END",...}`
    - 导入源 `agentscope.event`（orchestrator_service.py L26 已从该模块导入，扩展即可）
    - 用真实事件类而非手工 dict，保证与真实工具调用线格式完全一致，前端零适配
-6. **chat_service 事件循环**：只对 `error` 等类型特判，`TOOL_CALL_*` 原样透传前端，无需改动
+6. **chat_service 事件循环**：`TOOL_CALL_*` 现被统一改写为 `tool_narration` 透传（原始细分保存在 `narration_type`，其余字段含 `metadata`/`tool_call_name` 原样保留）；前端渲染"等待mineru文件解析完成"提示卡需改为识别 `tool_narration`（配合 `narration_type=TOOL_CALL_START/TOOL_CALL_END` 与 `tool_call_name`）
 7. **模块常量**：`_UPLOAD_CTX_HEADER` / `_UPLOAD_CTX_MAX_CHARS` 在 orchestrator_service.py L70-71；文件头部已 import asyncio/json，**缺 `import time` / `import uuid`**（需补）
 8. **测试基建**：[tests/test_upload_inject_and_bind.py](file:///workspace/tests/test_upload_inject_and_bind.py) 有 `_FakeUploadDao`（async 方法假 DAO）与假 pool/cursor 两种模式
 
