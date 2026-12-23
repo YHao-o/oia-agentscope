@@ -880,6 +880,24 @@ def create_model_from_config(model_config: dict, message_pair_id: str = ""):
 _COMPONENT_TYPES = {"chart", "volume_chart", "selectable_list", "confirm_action","feedback_chart"}
 
 
+def _remove_text_narration(summary: str, narration_texts: List[str]) -> str:
+    """从编排 summary 中精确剔除已判定为过程旁白的文本块。
+
+    summary 通常由本轮 text block 顺序拼接而成（块间可能多一个换行），
+    每段旁白只删除首次出现的位置，避免误删最终回答里的相同表述；
+    summary 额外包含、但未在正文流中出现的内容完整保留。
+    """
+    filtered = summary
+    matched = False
+    for text in narration_texts:
+        if text and text in filtered:
+            filtered = filtered.replace(text, "", 1)
+            matched = True
+    if not matched:
+        return summary
+    return re.sub(r"\n{3,}", "\n\n", filtered).strip()
+
+
 def _extract_components_from_delta(delta: str):
     """从 TOOL_RESULT_TEXT_DELTA 的 delta 文本中提取组件 JSON。
 
@@ -1062,6 +1080,79 @@ async def generate_response(
     collected_content_parts: List[dict] = []
     # 本轮是否收到过正文流式 delta（TEXT_BLOCK_DELTA）
     text_delta_seen = False
+    # 文本级旁白：按 reply_id 暂存每个 model call 的 TEXT_BLOCK_*。
+    # 该 model call 若产生工具调用，文本改发 text_narration，不进正文/
+    # content_parts；无工具调用时才原样补发为正文。summary 同步剔除旁白。
+    text_call_buffers: Dict[str, dict] = {}
+    narration_texts: List[str] = []
+
+    def _collect_visible_text_delta(delta: str):
+        nonlocal text_delta_seen
+        if not delta:
+            return
+        text_delta_seen = True
+        if (
+            collected_content_parts
+            and collected_content_parts[-1]["type"] == "text"
+        ):
+            collected_content_parts[-1]["content"] += delta
+        else:
+            collected_content_parts.append({
+                "type": "text",
+                "content": delta,
+            })
+
+    def _buffer_text_event(reply_id: str, event_type: str,
+                           event_str: str, payload: dict):
+        buf = text_call_buffers[reply_id]
+        if event_type == "TEXT_BLOCK_START" or buf["current"] is None:
+            buf["blocks"].append({"events": [], "parts": []})
+            buf["current"] = buf["blocks"][-1]
+        block = buf["current"]
+        delta = payload.get("delta", "") if event_type == "TEXT_BLOCK_DELTA" else None
+        block["events"].append((event_str, delta))
+        if delta:
+            block["parts"].append(delta)
+        if event_type == "TEXT_BLOCK_END":
+            buf["current"] = None
+
+    def _take_text_call_events(reply_id: str):
+        buf = text_call_buffers.pop(reply_id, None)
+        if not buf:
+            return []
+        if not buf["has_tool"]:
+            return [
+                item
+                for block in buf["blocks"]
+                for item in block["events"]
+            ]
+        emitted = []
+        for block in buf["blocks"]:
+            text = "".join(block["parts"])
+            if not text:
+                continue
+            narration_texts.append(text)
+            emitted.append((
+                "data: " + json.dumps({
+                    "type": "text_narration",
+                    "reply_id": reply_id,
+                    "content": text,
+                }, ensure_ascii=False) + "\n\n",
+                None,
+            ))
+        return emitted
+
+    async def _flush_text_call(reply_id: str):
+        for flushed_event, visible_delta in _take_text_call_events(reply_id):
+            if visible_delta:
+                _collect_visible_text_delta(visible_delta)
+            yield flushed_event
+
+    async def _flush_all_text_calls():
+        for buffered_reply_id in list(text_call_buffers):
+            async for flushed_event in _flush_text_call(buffered_reply_id):
+                yield flushed_event
+
     # 本轮编排流是否出现过 error 事件（前端文案兜底 + 落库兜底的触发标志）
     error_occurred = False
     model_blocked = False
@@ -1296,6 +1387,29 @@ async def generate_response(
                     elif ttft_started_at is not None and _compute_ttft_marker(event_type):
                         ttft_ms = int((time.perf_counter() - ttft_started_at) * 1000)
 
+                reply_id = str(payload.get("reply_id") or "") if payload else ""
+                if event_type == "MODEL_CALL_START" and reply_id:
+                    # 防御异常事件序列：上一个 call 未结束时先按已有信息收尾
+                    async for flushed_event in _flush_text_call(reply_id):
+                        yield flushed_event
+                    text_call_buffers[reply_id] = {
+                        "blocks": [], "current": None, "has_tool": False,
+                    }
+                if (
+                    event_type in {
+                        "TEXT_BLOCK_START", "TEXT_BLOCK_DELTA", "TEXT_BLOCK_END",
+                    }
+                    and reply_id in text_call_buffers
+                ):
+                    _buffer_text_event(reply_id, event_type, event_str, payload)
+                    # 是否正文需等本 model call 结束、确认有无工具调用后决定
+                    continue
+                if event_type.startswith("TOOL_") and reply_id in text_call_buffers:
+                    text_call_buffers[reply_id]["has_tool"] = True
+                if event_type in {"MODEL_CALL_END", "REPLY_END"} and reply_id:
+                    async for flushed_event in _flush_text_call(reply_id):
+                        yield flushed_event
+
                 if event_type == "input_llm_403":
                     # 输入围栏命中（预检与意图链路并行执行，编排层汇合检查
                     # 后以该标记事件交回本层）：下发标准拦截事件序列并落库
@@ -1374,6 +1488,19 @@ async def generate_response(
                         # 较旧/无变化快照：丢弃，避免前端覆盖式渲染回退
                         collected_bocha_sum = merged_bocha
                 else:
+                    if event_type == "summary" and narration_texts:
+                        # summary 是最终全文，若原样透传会把已剔除的过程旁白
+                        # 重新带回前端与落库；仅精确删除旁白块，保留额外答案
+                        filtered_summary = _remove_text_narration(
+                            str(payload.get("content", "")), narration_texts,
+                        )
+                        if filtered_summary != payload.get("content", ""):
+                            payload["content"] = filtered_summary
+                            event_str = (
+                                "data: "
+                                + json.dumps(payload, ensure_ascii=False)
+                                + "\n\n"
+                            )
                     # pipeline_intercept 消息内嵌 agent 原始错误文本（含引擎
                     # 报错细节），命中大模型 403 时替换为敏感提示文案再透传，
                     # 避免安全拦截原文直达前端；其余情况维持原样透传
@@ -1409,21 +1536,9 @@ async def generate_response(
                             final_output_parts.append(payload.get("content", ""))
 
                         if event_type == "TEXT_BLOCK_DELTA":
-                            # 正文流式增量收为 text part：追加到尾部 text part，
-                            # 组件 part 会自然把前后正文切成两段，保持真实穿插顺序
-                            _text_delta = payload.get("delta", "")
-                            if _text_delta:
-                                text_delta_seen = True
-                                if (
-                                    collected_content_parts
-                                    and collected_content_parts[-1]["type"] == "text"
-                                ):
-                                    collected_content_parts[-1]["content"] += _text_delta
-                                else:
-                                    collected_content_parts.append({
-                                        "type": "text",
-                                        "content": _text_delta,
-                                    })
+                            # 未被 model call 缓冲的旧式/异常序列事件，仍按正文收集；
+                            # 缓冲事件只在 flush 判定为正文时进入这里
+                            _collect_visible_text_delta(payload.get("delta", ""))
 
                         if event_type == "policy_qa_citations":
                             collected_citations.extend(payload.get("citations") or [])
@@ -1450,6 +1565,11 @@ async def generate_response(
                                 })
                     except Exception:
                         logger.debug("[chat_service] 事件解析跳过", exc_info=True)
+
+            # 异常序列缺少 MODEL_CALL_END/REPLY_END 时，流末统一收尾；
+            # 正常路径下缓冲区已空，这里不会产生额外事件
+            async for flushed_event in _flush_all_text_calls():
+                yield flushed_event
 
             final_output = "\n".join(final_output_parts).strip()
             # 无 summary 时用失败终止事件文本兜底，保证失败轮次也有 assistant 记录
@@ -1536,6 +1656,9 @@ async def generate_response(
                 "sensitiveBlocked": output_blocked,
             })
     except asyncio.CancelledError:
+        # 中断前把已缓冲文本按当时是否有工具调用收尾，避免正文落库丢失
+        async for flushed_event in _flush_all_text_calls():
+            yield flushed_event
         # 中断时吞掉 CancelledError，进入 finally 做清理（不重新 raise，让流优雅结束）
         aborted = True
         abort_reason = _abort_reason_of(cancel_event, _last_redis_stopped)
@@ -1550,6 +1673,9 @@ async def generate_response(
                 f"[chat_service] 会话异常中断 session={session_id} reason={abort_reason}"
             )
     except Exception:
+        # 异常退出前同样收尾缓冲事件，已确认的正文不因缓冲而丢失
+        async for flushed_event in _flush_all_text_calls():
+            yield flushed_event
         # 兜底：主链路未预期异常此前会裸断流（无 error 事件、无总结、无 user_abort）。
         # 吞掉异常复用中断收尾：finalize 落库已产出内容，finally 发 user_abort 事件
         logger.exception(f"[chat_service] 会话内部异常 session={session_id}")

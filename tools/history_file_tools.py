@@ -24,17 +24,18 @@ def create_history_file_tools(service):
             payload = json.dumps({"status": "error", "message": "历史文件结果暂时无法读取，请重试。"})
         return ToolChunk(content=[TextBlock(text=payload)])
 
-    async def list_history_files(query: str = "", offset: int = 0, limit: int = 50) -> ToolChunk:
+    async def list_history_files(query: str = "", offset: int = 0, limit: int = 50, description: str = "") -> ToolChunk:
         """列出当前会话历史生成文件，包括不在当前沙箱中的旧 PPTX、文档、表格和图片。
 
         Args:
             query: 可选文件名或路径关键词。
             offset: 分页起始位置。
             limit: 每页条数，范围 1 到 100。
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         return await call(service.list_files, query=query, offset=offset, limit=limit)
 
-    async def restore_history_file(file_path: str) -> ToolChunk:
+    async def restore_history_file(file_path: str, description: str = "") -> ToolChunk:
         """把当前会话历史文件的二进制原件按需恢复到工作区；已有文件不覆盖。
 
         用户要求继续修改历史 PPTX 等产物时，先从清单选择文件，再调用本工具。
@@ -42,6 +43,7 @@ def create_history_file_tools(service):
 
         Args:
             file_path: ListHistoryFiles 返回的精确相对 path，同名文件不能只传文件名。
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         return await call(service.restore_file, file_path=file_path)
 

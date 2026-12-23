@@ -123,6 +123,7 @@ def create_image_gen_tool(
         size: str = "1024x1024",
         n: int = 1,
         image_paths: list[str] | str | None = None,
+        description: str = "",
     ) -> ToolChunk:
         """调用图像生成模型（qwen-image-2.1-turbo）生成图片并保存到会话工作区。
 
@@ -137,6 +138,7 @@ def create_image_gen_tool(
             image_paths: 图生图参考图的工作区相对路径，1-10 张，
                          如 "uploads_raw/photo.png" 或 ["uploads_raw/a.png", "generated_images/img_xxx.png"]，
                          支持用户上传的图片（需先恢复原件）或本会话已生成的图片
+            description: 一句话说明本次生成图片的用途（不超过 10 字），将展示给用户
         """
         # prompt 空参防御：默认值 + 空串校验（与 bocha 空 query 同策略）
         if not prompt or not prompt.strip():

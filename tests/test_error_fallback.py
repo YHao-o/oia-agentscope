@@ -389,6 +389,65 @@ async def test_input_probe_non_403_error_fails_open(monkeypatch):
     assert summaries and summaries[0]["content"] == "正常回答"
 
 
+def _model_text_events(reply_id: str, text: str, with_tool: bool):
+    """构造一个完整 model call：文本块 + 可选工具调用 + call 结束。"""
+    def sse(payload):
+        return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    base = {"reply_id": reply_id}
+    events = [
+        sse({**base, "type": "MODEL_CALL_START"}),
+        sse({**base, "type": "TEXT_BLOCK_START", "block_id": "b1"}),
+        sse({**base, "type": "TEXT_BLOCK_DELTA", "block_id": "b1", "delta": text}),
+        sse({**base, "type": "TEXT_BLOCK_END", "block_id": "b1"}),
+    ]
+    if with_tool:
+        events.extend([
+            sse({**base, "type": "TOOL_CALL_START", "tool_call_id": "c1",
+                 "tool_call_name": "Read"}),
+            sse({**base, "type": "TOOL_CALL_END", "tool_call_id": "c1"}),
+        ])
+    events.append(sse({**base, "type": "MODEL_CALL_END"}))
+    return events
+
+
+@pytest.mark.asyncio
+async def test_tool_call_text_becomes_narration_not_content(monkeypatch):
+    """有工具调用的 model call 文本转为旁白；最终无工具调用文本才是正文。"""
+    events, session_service = await _run_generate(monkeypatch, [
+        *_model_text_events("r1", "先读取配置", with_tool=True),
+        *_model_text_events("r1", "最终答案", with_tool=False),
+        'data: {"type":"summary","content":"先读取配置\\n\\n\\n最终答案"}\n\n',
+    ])
+
+    narration = [e for e in events if e.get("type") == "text_narration"]
+    assert len(narration) == 1
+    assert narration[0]["content"] == "先读取配置"
+    visible = [e.get("delta") for e in events if e.get("type") == "TEXT_BLOCK_DELTA"]
+    assert visible == ["最终答案"]
+    summary = next(e for e in events if e.get("type") == "summary")
+    assert summary["content"] == "最终答案"
+    persisted = session_service.append_messages.await_args.args[2]
+    assistant = next(m for m in persisted if m["role"] == "assistant")
+    assert assistant["content"] == "最终答案"
+
+
+@pytest.mark.asyncio
+async def test_summary_filter_preserves_extra_answer_content(monkeypatch):
+    """summary 比正文流多出的内容保留，只删除已确认的过程旁白。"""
+    events, _ = await _run_generate(monkeypatch, [
+        *_model_text_events("r1", "过程说明", with_tool=True),
+        *_model_text_events("r1", "最终答案", with_tool=False),
+        'data: {"type":"summary","content":"过程说明\\n\\n\\n最终答案\\n额外补充"}\n\n',
+    ])
+
+    summary = next(e for e in events if e.get("type") == "summary")
+    assert "过程说明" not in summary["content"]
+    assert "最终答案" in summary["content"]
+    assert "额外补充" in summary["content"]
+
+
+
 @pytest.mark.asyncio
 async def test_input_probe_pass_continues_flow(monkeypatch):
     """预检通过（网关放行）→ 编排正常执行，无 message_replace。"""

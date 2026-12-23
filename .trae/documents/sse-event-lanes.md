@@ -84,7 +84,7 @@ Agent 执行
 | lane | 含义 | 包含 type |
 |---|---|---|
 | `content` | 正文，主区域渲染 | `TEXT_BLOCK_DELTA`、`TEXT_BLOCK_START/END`、`CUSTOM_COMPONENT`、`FEEDBACK_COMPONENT`、`bocha_sum`、`policy_qa_citations` |
-| `narration` | 旁白，折叠展示 | `THINKING_BLOCK_START/DELTA/END`、`tool_narration`（TOOL_* 已改写，见下） |
+| `narration` | 旁白，折叠展示 | `THINKING_BLOCK_START/DELTA/END`、`tool_narration`（TOOL_* 已改写，见下）、`text_narration`（工具调用轮次的过程文本） |
 | `process` | 过程，进度/工具细节 | `MODEL_CALL_*`、`orchestration_start`、`intent_step`、`intents_recognized`、`query_rewritten` |
 | `result` | 结果校正 | `summary`、`react_final` |
 | `data` | 附属数据 UI | `files_generated`、`recommended_questions`、`trace_ready` |
@@ -102,6 +102,14 @@ Agent 执行
 - 这些事件**不进** `content_parts`（落库只有 text / custom_component / feedback_component）
 - 可视组件例外：`TOOL_RESULT_TEXT_DELTA` 中的组件仍由后端提取为 `CUSTOM_COMPONENT` / `FEEDBACK_COMPONENT` 照常作为正文下发（提取判断用改写前的原始 type，不受影响）
 - `bocha_sum` 走独立分支原样透传；`MODEL_CALL_*`（TTFT 依赖）与 `TEXT_BLOCK_DELTA` / `THINKING_BLOCK_*` 不在改写范围
+
+### 已落地：文本级旁白过滤
+
+后端按 `reply_id` 缓冲每个 model call 的 `TEXT_BLOCK_*`，在 `MODEL_CALL_END` 时判定：本轮若发生工具调用，文本改发 `text_narration`（含 `reply_id`、完整 `content`），不再作为正文下发，也不进入 `content_parts`；无工具调用的文本才按原 `TEXT_BLOCK_*` 序列补发。`summary` 同步精确剔除已确认的旁白块，但保留 summary 比正文流多出的答案内容。前端不需要展示过程文本时可忽略 `text_narration`；工具级短描述仍走 `tool_narration`。
+
+### 已落地：工具 description 参数
+
+全部宿主工具的 schema 均带 `description` 可选参数（沙箱桥接 6 件套、图表渲染 7 个、Markdown 导出 4 个、格式转换 7 个、上传读取 3 个、历史文件 2 个、搜索 1 个、问答 1 个、反馈 1 个、图生成 1 个；例外：`render_confirm_action` 组件自带 `description` 操作说明字段为避免同名截走而跳过；MCP 动态工具无法加参，提示词已用"若该工具提供此参数"兜底）。模型用它写一句话过程说明（≤10 字）。前端提取方式：按 `tool_call_id` 累积 `narration_type=TOOL_CALL_DELTA` 的 `delta` 片段拼成完整入参 JSON，在 `TOOL_CALL_END` 时解析出 `description` 字段渲染为折叠区标题；未传时回退显示命令本身。系统提示词已约束"过程说明只写 description、不超过 10 字，正文不复述；步骤间过渡文字不超过 10 字"。
 
 规则：
 

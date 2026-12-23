@@ -83,11 +83,14 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
     bash_breaker = _SameCommandBreaker()
     write_breaker = _SameCommandBreaker()
 
-    async def opensandbox_bash(command: str, timeout: int = 120000) -> ToolChunk:
+    async def opensandbox_bash(
+        command: str, description: str = "", timeout: int = 120000
+    ) -> ToolChunk:
         """Executes a bash command in the OpenSandbox sandbox and returns its output.
 
         Args:
             command: The bash command to execute.
+            description: 一句话说明本条命令的目的（不超过 10 字），将展示给用户。
             timeout: Optional timeout in milliseconds (default: 120000).
         """
         repeat = bash_breaker.count((command, timeout))
@@ -115,11 +118,12 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
         bash_breaker.remember(text)
         return _text_chunk(text)
 
-    async def opensandbox_read(file_path: str) -> ToolChunk:
+    async def opensandbox_read(file_path: str, description: str = "") -> ToolChunk:
         """Reads the content of a file in the sandbox.
 
         Args:
-            file_path: The absolute path to the file to read.
+            file_path: The absolute path of the file to read.
+            description: 一句话说明本次读取的目的（不超过 10 字），将展示给用户。
         """
         try:
             content = await adapter.read(file_path)
@@ -127,12 +131,15 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
         except Exception as e:
             return _text_chunk(f"Error reading file: {e}")
 
-    async def opensandbox_write(file_path: str, content: str) -> ToolChunk:
+    async def opensandbox_write(
+        file_path: str, content: str, description: str = ""
+    ) -> ToolChunk:
         """Writes content to a file in the sandbox. Creates parent directories if needed.
 
         Args:
             file_path: The absolute path to the file to write.
             content: The content to write to the file.
+            description: 一句话说明本次写入的目的（不超过 10 字），将展示给用户。
         """
         try:
             file_path = await adapter.workspace_file_target(file_path, create_parent=True)
@@ -161,13 +168,16 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
         except Exception as e:
             return _text_chunk(f"Error writing file: {e}")
 
-    async def opensandbox_edit(file_path: str, old_text: str, new_text: str) -> ToolChunk:
+    async def opensandbox_edit(
+        file_path: str, old_text: str, new_text: str, description: str = ""
+    ) -> ToolChunk:
         """Edits a file by replacing old_text with new_text.
 
         Args:
             file_path: The absolute path to the file to edit.
             old_text: The exact text to find and replace.
             new_text: The replacement text.
+            description: 一句话说明本次编辑的目的（不超过 10 字），将展示给用户。
         """
         try:
             file_path = await adapter.workspace_file_target(file_path)
@@ -176,12 +186,15 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
         except Exception as e:
             return _text_chunk(f"Error editing file: {e}")
 
-    async def opensandbox_glob(pattern: str, path: Optional[str] = None) -> ToolChunk:
+    async def opensandbox_glob(
+        pattern: str, path: Optional[str] = None, description: str = ""
+    ) -> ToolChunk:
         """Finds files matching a glob pattern in the sandbox.
 
         Args:
             pattern: The glob pattern to match (e.g., "*.py", "**/*.json").
             path: The directory to search in (defaults to workspace directory).
+            description: 一句话说明本次查找的目的（不超过 10 字），将展示给用户。
         """
         try:
             results = await adapter.glob(pattern, path)
@@ -191,12 +204,15 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
         except Exception as e:
             return _text_chunk(f"Error searching files: {e}")
 
-    async def opensandbox_grep(pattern: str, path: Optional[str] = None) -> ToolChunk:
+    async def opensandbox_grep(
+        pattern: str, path: Optional[str] = None, description: str = ""
+    ) -> ToolChunk:
         """Searches for a text pattern in files within the sandbox.
 
         Args:
             pattern: The regex pattern to search for.
             path: The directory to search in (defaults to workspace directory).
+            description: 一句话说明本次搜索的目的（不超过 10 字），将展示给用户。
         """
         try:
             result = await adapter.grep(pattern, path)

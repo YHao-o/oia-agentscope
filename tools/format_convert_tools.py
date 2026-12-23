@@ -439,6 +439,7 @@ def create_format_convert_tools(
         output_file_name: Optional[str] = None,
         start_page: Optional[int] = None,
         end_page: Optional[int] = None,
+        description: str = "",
     ) -> ToolChunk:
         """将 PDF 转换为 Word 文档（.docx），保留原版面（段落、图片、表格位置）。
 
@@ -450,6 +451,7 @@ def create_format_convert_tools(
             output_file_name: 输出文件名（可选），默认沿用 PDF 主名，扩展名 .docx
             start_page: 起始页（1 基，含），默认第 1 页
             end_page: 结束页（1 基，含），默认末页
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         tool_name = "pdf_to_docx"
         data, failure, src = await _load_pdf(pdf_path, tool_name)
@@ -529,6 +531,7 @@ def create_format_convert_tools(
         output_file_name: Optional[str] = None,
         with_images: bool = True,
         image_dir: Optional[str] = None,
+        description: str = "",
     ) -> ToolChunk:
         """将 PDF 文本层抽取为 Markdown（.md），可选导出内嵌图片并写入图片引用。
 
@@ -542,6 +545,7 @@ def create_format_convert_tools(
             with_images: 是否同时导出内嵌图片并在 Markdown 中引用，默认 True
             image_dir: 图片输出目录（工作区相对路径，可选），
                        默认为 "<输出主名>_images"
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         tool_name = "pdf_to_markdown"
         data, failure, src = await _load_pdf(pdf_path, tool_name)
@@ -613,6 +617,7 @@ def create_format_convert_tools(
         output_dir: Optional[str] = None,
         min_side: int = _MIN_IMAGE_SIDE,
         min_bytes: int = _MIN_IMAGE_BYTES,
+        description: str = "",
     ) -> ToolChunk:
         """导出 PDF 内嵌图片（logo、插图、扫描页图像等）到工作区目录。
 
@@ -624,6 +629,7 @@ def create_format_convert_tools(
             output_dir: 图片输出目录（工作区相对路径，可选），默认为 "<PDF主名>_assets"
             min_side: 图片最小边像素阈值，默认 64（用于过滤图标、装饰线）
             min_bytes: 图片最小字节阈值，默认 5120
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         tool_name = "extract_pdf_assets"
         data, failure, src = await _load_pdf(pdf_path, tool_name)
@@ -783,6 +789,7 @@ def create_format_convert_tools(
     async def docx_to_pdf(
         docx_path: str,
         output_file_name: Optional[str] = None,
+        description: str = "",
     ) -> ToolChunk:
         """将 Word 文档（.docx）转换为 PDF（LibreOffice 保真转换），写入会话工作区根目录。
 
@@ -793,6 +800,7 @@ def create_format_convert_tools(
         Args:
             docx_path: 会话工作区内 .docx 的相对路径，如 "uploads_raw/报告.docx"
             output_file_name: 输出文件名（可选），默认沿用 docx 主名，扩展名 .pdf
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         return await _run_office_to_pdf(
             "docx_to_pdf", docx_path, output_file_name, ".docx",
@@ -802,6 +810,7 @@ def create_format_convert_tools(
     async def xlsx_to_pdf(
         xlsx_path: str,
         output_file_name: Optional[str] = None,
+        description: str = "",
     ) -> ToolChunk:
         """将 Excel 工作簿（.xlsx）转换为 PDF（LibreOffice 保真转换），写入会话工作区根目录。
 
@@ -812,6 +821,7 @@ def create_format_convert_tools(
         Args:
             xlsx_path: 会话工作区内 .xlsx 的相对路径，如 "uploads_raw/报表.xlsx"
             output_file_name: 输出文件名（可选），默认沿用 xlsx 主名，扩展名 .pdf
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         return await _run_office_to_pdf(
             "xlsx_to_pdf", xlsx_path, output_file_name, ".xlsx",
@@ -821,6 +831,7 @@ def create_format_convert_tools(
     async def pptx_to_pdf(
         pptx_path: str,
         output_file_name: Optional[str] = None,
+        description: str = "",
     ) -> ToolChunk:
         """将 PowerPoint 演示文稿（.pptx）转换为 PDF（LibreOffice 保真转换），写入会话工作区根目录。
 
@@ -831,6 +842,7 @@ def create_format_convert_tools(
         Args:
             pptx_path: 会话工作区内 .pptx 的相对路径，如 "uploads_raw/汇报.pptx"
             output_file_name: 输出文件名（可选），默认沿用 pptx 主名，扩展名 .pdf
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         return await _run_office_to_pdf(
             "pptx_to_pdf", pptx_path, output_file_name, ".pptx",
@@ -843,6 +855,7 @@ def create_format_convert_tools(
         dpi: int = 150,
         start_page: Optional[int] = None,
         end_page: Optional[int] = None,
+        description: str = "",
     ) -> ToolChunk:
         """将 PDF 逐页渲染为 PNG 图片，写入会话工作区指定目录。
 
@@ -855,6 +868,7 @@ def create_format_convert_tools(
             dpi: 渲染分辨率，默认 150（清晰度与文件大小平衡，最大 300）
             start_page: 起始页（1 基，含），默认第 1 页
             end_page: 结束页（1 基，含），默认末页
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         tool_name = "pdf_to_images"
         data, failure, src = await _load_pdf(pdf_path, tool_name)

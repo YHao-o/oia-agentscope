@@ -196,7 +196,7 @@ def create_policy_qa_tool(
     Returns:
         FunctionTool 实例，name="policy_qa"
     """
-    async def policy_qa(question: str) -> ToolChunk:
+    async def policy_qa(question: str, description: str = "") -> ToolChunk:
         """调用制度问答 API，基于知识库回答制度/政策/法规类问题。
 
         知识库 ID 列表由系统根据当前用户权限自动填充，调用方无需（也无法）指定。
@@ -204,6 +204,7 @@ def create_policy_qa_tool(
 
         Args:
             question: 用户的问题文本，至少 1 个字符
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         if not question or not question.strip():
             return _build_result("错误：问题不能为空。")

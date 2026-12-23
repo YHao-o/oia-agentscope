@@ -184,7 +184,7 @@ def create_upload_reader_tools(adapter, restore_fn=None) -> list:
             )
             return None
 
-    async def read_doc(file_path: str) -> ToolChunk:
+    async def read_doc(file_path: str, description: str = "") -> ToolChunk:
         """读取 .doc（Word 97-2003）上传原件的内容（含表格结构）。
 
         仅在 .doc 的 uploads/ 解析副本缺失、失败或用户明确要求读原件时调用。
@@ -192,6 +192,7 @@ def create_upload_reader_tools(adapter, restore_fn=None) -> list:
 
         Args:
             file_path: uploads_raw/ 下的文件相对路径，例如 "uploads_raw/方案.doc"。
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         try:
             abs_path = _resolve_upload_path(adapter, file_path)
@@ -235,7 +236,8 @@ def create_upload_reader_tools(adapter, restore_fn=None) -> list:
         return _text_chunk(f"读取 .doc 失败：{result.get('stderr') or '未知错误'}")
 
     async def read_xls(
-        file_path: str, max_rows: int = 200, sheet: str = ""
+        file_path: str, max_rows: int = 200, sheet: str = "",
+        description: str = "",
     ) -> ToolChunk:
         """读取 .xls（Excel 97-2003）上传原件的表格内容。
 
@@ -246,6 +248,7 @@ def create_upload_reader_tools(adapter, restore_fn=None) -> list:
             file_path: uploads_raw/ 下的文件相对路径，例如 "uploads_raw/报表.xls"。
             max_rows: 每个工作表最多返回的行数，默认 200。
             sheet: 指定工作表名；留空返回全部工作表的前 max_rows 行。
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         try:
             abs_path = _resolve_upload_path(adapter, file_path)
@@ -392,7 +395,9 @@ def create_restore_upload_original_tool(
     if upload_file_dao is None or not session_id:
         return None
 
-    async def restore_upload_original(filename: str) -> ToolChunk:
+    async def restore_upload_original(
+        filename: str, description: str = ""
+    ) -> ToolChunk:
         """把当前会话某个上传文件的原始二进制恢复到工作区 uploads_raw/。
 
         沙箱重建后原件不会自动回填。需要读取原件（.doc/.xls、原始表格数值/
@@ -402,6 +407,7 @@ def create_restore_upload_original_tool(
         Args:
             filename: 上传时的原文件名，例如 "方案.doc"；也接受
                 "uploads_raw/方案.doc" 或完整工作区路径。
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         try:
             rel, size, restored = await restore_upload_original_to_workspace(

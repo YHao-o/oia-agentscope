@@ -71,7 +71,7 @@ def _build_result(component: Dict[str, Any]) -> str:
 #  图表渲染工具
 # =====================================================================
 
-def render_line_chart(raw_input: Any = None, **kwargs) -> ToolResponse:
+def render_line_chart(raw_input: Any = None, description: str = "", **kwargs) -> ToolResponse:
     """
     折线图渲染工具 - 用于展示时间序列数据、趋势变化
 
@@ -81,6 +81,9 @@ def render_line_chart(raw_input: Any = None, **kwargs) -> ToolResponse:
         xField (str, required): X轴字段名
         yField (str, required): Y轴字段名
         yLabel (str, optional): Y轴标签说明
+
+    顶层参数:
+        description (str, optional): 一句话说明本步骤目的（不超过 10 字），将展示给用户
 
     Returns:
         ToolResponse: 包含标准化 component JSON
@@ -126,7 +129,7 @@ def render_line_chart(raw_input: Any = None, **kwargs) -> ToolResponse:
         return ToolResponse(content=[TextBlock(type="text", text=json.dumps({"error": str(e)}))])
 
 
-def render_bar_chart(raw_input: Any = None, **kwargs) -> ToolResponse:
+def render_bar_chart(raw_input: Any = None, description: str = "", **kwargs) -> ToolResponse:
     """
     柱状图渲染工具 - 用于分类数据对比
 
@@ -136,6 +139,9 @@ def render_bar_chart(raw_input: Any = None, **kwargs) -> ToolResponse:
         xField (str, required): X轴字段名 (类别)
         yField (str, required): Y轴字段名 (数值)
         yLabel (str, optional): Y轴标签说明
+
+    顶层参数:
+        description (str, optional): 一句话说明本步骤目的（不超过 10 字），将展示给用户
 
     重要: 必须先调用 MCP 工具获取数据，再调用此工具渲染图表！
     """
@@ -165,13 +171,16 @@ def render_bar_chart(raw_input: Any = None, **kwargs) -> ToolResponse:
         return ToolResponse(content=[TextBlock(type="text", text=json.dumps({"error": str(e)}))])
 
 
-def render_pie_chart(raw_input: Any = None, **kwargs) -> ToolResponse:
+def render_pie_chart(raw_input: Any = None, description: str = "", **kwargs) -> ToolResponse:
     """
     饼图渲染工具 - 用于展示占比分布
 
     参数 (input dict):
         title (str, required): 图表标题
         data (list, required): 数据数组, 每项含 name 和 value
+
+    顶层参数:
+        description (str, optional): 一句话说明本步骤目的（不超过 10 字），将展示给用户
 
     重要: 必须先调用 MCP 工具获取数据，再调用此工具渲染图表！
     """
@@ -199,7 +208,7 @@ def render_pie_chart(raw_input: Any = None, **kwargs) -> ToolResponse:
         return ToolResponse(content=[TextBlock(type="text", text=json.dumps({"error": str(e)}))])
 
 
-def render_indicator_table(raw_input: Any = None, **kwargs) -> ToolResponse:
+def render_indicator_table(raw_input: Any = None, description: str = "", **kwargs) -> ToolResponse:
     """
     指标表格渲染工具 - 用于展示技术指标数据
 
@@ -208,6 +217,9 @@ def render_indicator_table(raw_input: Any = None, **kwargs) -> ToolResponse:
         title (str, optional): 卡片标题
         stock_name (str, optional): 股票名称
         overall_signal (str, optional): 整体信号
+
+    顶层参数:
+        description (str, optional): 一句话说明本步骤目的（不超过 10 字），将展示给用户
 
     重要: 必须先调用 MCP 工具获取数据，再调用此工具渲染图表！
     """
@@ -235,7 +247,7 @@ def render_indicator_table(raw_input: Any = None, **kwargs) -> ToolResponse:
         return ToolResponse(content=[TextBlock(type="text", text=json.dumps({"error": str(e)}))])
 
 
-def render_metric_card(raw_input: Any = None, **kwargs) -> ToolResponse:
+def render_metric_card(raw_input: Any = None, description: str = "", **kwargs) -> ToolResponse:
     """
     指标卡渲染工具 - 用于展示股票核心指标
 
@@ -245,6 +257,9 @@ def render_metric_card(raw_input: Any = None, **kwargs) -> ToolResponse:
         change_pct (number, required): 涨跌幅
         stock_code, pe_ratio, market_cap, turnover_rate,
         support_level, resistance_level, rating (optional)
+
+    顶层参数:
+        description (str, optional): 一句话说明本步骤目的（不超过 10 字），将展示给用户
     """
     logger.info(f"[{RENDER_METRIC_CARD}] 收到渲染请求")
     try:
@@ -276,7 +291,7 @@ def render_metric_card(raw_input: Any = None, **kwargs) -> ToolResponse:
 #  通用卡片渲染工具
 # =====================================================================
 
-def render_generic_card(raw_input: Any = None, **kwargs) -> ToolResponse:
+def render_generic_card(raw_input: Any = None, description: str = "", **kwargs) -> ToolResponse:
     """
     通用卡片渲染工具 - 接收 cardType + schema, 前端根据 cardType 取缓存模板渲染
 
@@ -284,6 +299,9 @@ def render_generic_card(raw_input: Any = None, **kwargs) -> ToolResponse:
         schema (dict, required): 业务数据
         cardType (str, required): 卡片类型标识
         title (str, optional): 卡片标题
+
+    顶层参数:
+        description (str, optional): 一句话说明本步骤目的（不超过 10 字），将展示给用户
     """
     logger.info(f"[{RENDER_GENERIC_CARD}] 收到渲染请求")
     try:
@@ -314,7 +332,7 @@ def render_generic_card(raw_input: Any = None, **kwargs) -> ToolResponse:
 #  个性化卡片渲染工具
 # =====================================================================
 
-def render_selectable_list(raw_input: Any = None, **kwargs) -> ToolResponse:
+def render_selectable_list(raw_input: Any = None, description: str = "", **kwargs) -> ToolResponse:
     """
     可选列表渲染工具 - 展示可交互列表供用户选择
 
@@ -324,6 +342,9 @@ def render_selectable_list(raw_input: Any = None, **kwargs) -> ToolResponse:
         fieldLabels (dict, required): 字段名到中文标签映射
         allowMultiSelect (bool, optional): 是否多选, 默认 false
         displayFields (list, optional): 显示的字段列表
+
+    顶层参数:
+        description (str, optional): 一句话说明本步骤目的（不超过 10 字），将展示给用户
     """
     logger.info(f"[{RENDER_SELECTABLE_LIST}] 收到渲染请求")
     try:

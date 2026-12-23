@@ -73,6 +73,7 @@ def create_feedback_tool(session_id: str) -> FunctionTool:
         card_type: str,
         schema: Dict[str, Any],
         title: str = "",
+        description: str = "",
     ) -> AsyncGenerator[ToolChunk, None]:
         """渲染交互卡片（确认/表单）并暂停等待用户反馈，收到反馈后返回给模型继续推理。
 
@@ -83,6 +84,7 @@ def create_feedback_tool(session_id: str) -> FunctionTool:
             card_type: 组件类型标识（管理端 componentType，如 feedback_confirm / feedback_form）
             schema: 卡片业务数据（字段结构见对应组件的 schemaFields）
             title: 卡片标题
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         async with aclosing(_feedback_card_stream(session_id, card_type, schema, title)) as stream:
             async for chunk in stream:

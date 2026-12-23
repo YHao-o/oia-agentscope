@@ -211,6 +211,7 @@ def create_md_export_tools(
         markdown_text: Optional[str] = None,
         markdown_file_path: Optional[str] = None,
         output_file_name: Optional[str] = None,
+        description: str = "",
     ) -> ToolChunk:
         """将 Markdown 内容转换为 Word 文档（.docx），写入当前会话工作区根目录。
 
@@ -223,6 +224,7 @@ def create_md_export_tools(
             markdown_text: Markdown 正文文本（与 markdown_file_path 二选一）
             markdown_file_path: 工作区内 Markdown 文件相对路径（与 markdown_text 二选一）
             output_file_name: 输出文件名（可选），默认取输入文件主名或 export_时间戳，扩展名 .docx
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         return await _run_export(
             "docx", markdown_text, markdown_file_path, output_file_name
@@ -232,6 +234,7 @@ def create_md_export_tools(
         markdown_text: Optional[str] = None,
         markdown_file_path: Optional[str] = None,
         output_file_name: Optional[str] = None,
+        description: str = "",
     ) -> ToolChunk:
         """将 Markdown 内容转换为 PDF 文档（.pdf），写入当前会话工作区根目录。
 
@@ -244,6 +247,7 @@ def create_md_export_tools(
             markdown_text: Markdown 正文文本（与 markdown_file_path 二选一）
             markdown_file_path: 工作区内 Markdown 文件相对路径（与 markdown_text 二选一）
             output_file_name: 输出文件名（可选），默认取输入文件主名或 export_时间戳，扩展名 .pdf
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         return await _run_export(
             "pdf", markdown_text, markdown_file_path, output_file_name
@@ -253,6 +257,7 @@ def create_md_export_tools(
         markdown_text: Optional[str] = None,
         markdown_file_path: Optional[str] = None,
         output_file_name: Optional[str] = None,
+        description: str = "",
     ) -> ToolChunk:
         """将 Markdown 内容中的表格转换为 Excel 工作簿（.xlsx），写入当前会话工作区根目录。
 
@@ -266,6 +271,7 @@ def create_md_export_tools(
             markdown_text: Markdown 正文文本（与 markdown_file_path 二选一）
             markdown_file_path: 工作区内 Markdown 文件相对路径（与 markdown_text 二选一）
             output_file_name: 输出文件名（可选），默认取输入文件主名或 export_时间戳，扩展名 .xlsx
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         return await _run_export(
             "xlsx", markdown_text, markdown_file_path, output_file_name
@@ -276,6 +282,7 @@ def create_md_export_tools(
         markdown_file_path: Optional[str] = None,
         output_file_name: Optional[str] = None,
         multi_page: bool = False,
+        description: str = "",
     ) -> ToolChunk:
         """将 Markdown 内容渲染为 PNG 图片，写入当前会话工作区根目录。
 
@@ -291,6 +298,7 @@ def create_md_export_tools(
             markdown_file_path: 工作区内 Markdown 文件相对路径（与 markdown_text 二选一）
             output_file_name: 输出文件名（可选），默认取输入文件主名或 export_时间戳，扩展名 .png
             multi_page: 是否按 A4 分页导出多张图片，默认 False（单张长图）
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         return await _run_export(
             "png", markdown_text, markdown_file_path, output_file_name, multi_page

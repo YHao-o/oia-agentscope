@@ -138,7 +138,7 @@ def create_bocha_search_tool() -> FunctionTool:
     sources: list = []
     url_to_id: dict = {}
 
-    async def bocha_web_search(query: str = "") -> ToolChunk:
+    async def bocha_web_search(query: str = "", description: str = "") -> ToolChunk:
         """调用博查搜索API，搜索互联网上的最新信息和实时数据。
 
         当用户询问最新消息、实时信息（新闻、天气、股价等）或需要
@@ -146,6 +146,7 @@ def create_bocha_search_tool() -> FunctionTool:
 
         Args:
             query: 搜索关键词，简洁明了，至少 1 个字符
+            description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         # query 设默认值而非必填：私有推理引擎偶发首调用空参 {}，
         # 必填签名会在框架参数校验层抛 TypeError（ERROR 态事件直发前端，
