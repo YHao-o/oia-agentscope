@@ -252,7 +252,9 @@ async def assemble_workspace_components(
     if not format_convert_blocked:
         from tools.format_convert_tools import create_format_convert_tools
         all_tools.extend(
-            create_format_convert_tools(_sandbox_read_bytes, write_export)
+            create_format_convert_tools(
+                _sandbox_read_bytes, write_export, round_state=round_state
+            )
         )
     # 技能列表由管理器扫描沙箱内 /workspace/skills/ 获取
     all_skills_meta = await workspace_manager.list_skills(

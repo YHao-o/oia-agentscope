@@ -629,11 +629,13 @@ async def _detect_and_emit_files(
             # 白名单过滤：常规文档/表格/演示/图片及指定代码文件下发前端并落库，
             # svg/log 等过程文件不进入 files_generated 事件与 session_files；
             # allowed_extensions 非空时为按智能体收窄的白名单（如 PPT 只回
-            # ppt/pptx/pdf/png），取代全局白名单
+            # ppt/pptx/pdf/png），取代全局白名单。
+            # .work/ 为中间产物目录约定：页面渲染图、抽取插图、临时转换件等
+            # 只在沙箱内使用、不交付给用户的文件放此目录，排除在快照回传之外
             new_files = filter_allowed(
                 diff(
                     before_files, after_files,
-                    exclude_prefixes=("uploads/", "uploads_raw/"),
+                    exclude_prefixes=("uploads/", "uploads_raw/", ".work/"),
                 ),
                 allowed_extensions,
             )
@@ -1518,6 +1520,15 @@ async def generate_response(
             logger.warning(
                 f"[chat_service] 会话异常中断 session={session_id} reason={abort_reason}"
             )
+    except Exception:
+        # 兜底：主链路未预期异常此前会裸断流（无 error 事件、无总结、无 user_abort）。
+        # 吞掉异常复用中断收尾：finalize 落库已产出内容，finally 发 user_abort 事件
+        logger.exception(f"[chat_service] 会话内部异常 session={session_id}")
+        round_state.success = False
+        aborted = True
+        abort_reason = "internal_error"
+        if aborted_at_ms is None:
+            aborted_at_ms = int((time.perf_counter() - t0) * 1000)
     finally:
         round_state.final_states.clear()
         # 输入围栏预检任务收尾：编排层已消费的会先完成；未完成的取消，

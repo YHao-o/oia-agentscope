@@ -876,6 +876,7 @@ class OrchestratorService:
                     request, session_id, user_id, self._workspace_manager
                 )
                 round_state.consumed_upload_ids = persisted["file_ids"]
+                round_state.upload_originals = persisted["sandbox_originals"]
                 upload_ctx = await load_upload_context(
                     request, session_id, persisted["sandbox_files"],
                     persisted.get("sandbox_originals"),
@@ -1025,6 +1026,7 @@ class OrchestratorService:
             request, session_id, user_id, self._workspace_manager
         )
         round_state.consumed_upload_ids = persisted["file_ids"]
+        round_state.upload_originals = persisted["sandbox_originals"]
         upload_ctx = await load_upload_context(
             request, session_id, persisted["sandbox_files"],
             persisted.get("sandbox_originals"),

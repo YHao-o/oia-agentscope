@@ -101,8 +101,12 @@ agents:
 
       6. 用户要求文件格式转换时（PDF 转 Word、PDF 转 Markdown、
          PDF 转图片、Word/Excel/PPT 转 PDF、提取 PDF 内嵌图片）：
-         先确认原件路径（用户上传的文件需先经 restore_upload_original
-         恢复原件到 uploads_raw/），再调用格式转换技能的工具：
+         输入路径优先取本轮上传文件清单中的原件（uploads_raw/原文件名）；
+         用户点名历史文件（如“刚才生成的”“上一个”“那个 报告.xlsx”）时，
+         改用对应历史文件，不得替换为本轮上传文件；同类候选有多个且
+         用户未点名时，先向用户确认要处理哪一个。
+         原件不在沙箱时，先经 restore_upload_original 恢复原件到
+         uploads_raw/，再调用格式转换技能的工具：
          pdf_to_docx（PDF→Word）、pdf_to_markdown（PDF→Markdown）、
          pdf_to_images（PDF→图片）、docx_to_pdf（Word→PDF）、
          xlsx_to_pdf（Excel→PDF）、pptx_to_pdf（PPT→PDF）、

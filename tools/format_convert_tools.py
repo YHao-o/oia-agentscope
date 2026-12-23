@@ -37,7 +37,7 @@ import re
 import tempfile
 from datetime import datetime
 from pathlib import Path
-from typing import Awaitable, Callable, Optional
+from typing import Any, Awaitable, Callable, Optional
 
 from agentscope.message import TextBlock
 from agentscope.tool import FunctionTool, ToolChunk
@@ -336,6 +336,7 @@ def _office_to_pdf_bytes(data: bytes, src_ext: str) -> tuple[bytes, int]:
 def create_format_convert_tools(
     read_file_bytes: Callable[[str], Awaitable[bytes]],
     write_file: Callable[[str, bytes], Awaitable[None]],
+    round_state: Optional[Any] = None,
 ) -> list[FunctionTool]:
     """创建格式转换 FunctionTool 列表（闭包捕获工作区读写函数）。
 
@@ -346,37 +347,92 @@ def create_format_convert_tools(
     Args:
         read_file_bytes: async (rel_path) -> bytes，读取会话工作区二进制内容
         write_file: async (rel_path, bytes) -> None，向会话工作区写入二进制内容
-
-    Returns:
-        FunctionTool 实例列表
+        round_state: 本轮运行时状态，读取 upload_originals 判断输入是否为本轮
+            上传文件；仅用于结果标注与缺失文件兜底，不强制替换用户的明确选择
     """
 
-    async def _load_pdf(pdf_path: str, tool_name: str) -> tuple[Optional[bytes], Optional[ToolChunk]]:
-        """读取并校验输入 PDF，失败时返回 (None, 错误结果)。"""
+    def _current_upload_paths() -> list[str]:
+        """本轮上传原件的沙箱相对路径（uploads_raw/<原文件名>）。"""
+        if round_state is None:
+            return []
+        return [str(p) for p in (getattr(round_state, "upload_originals", None) or [])]
+
+    def _match_current_upload(rel_path: str) -> Optional[str]:
+        """按文件名在本轮上传原件中唯一匹配；无命中或多命中返回 None。"""
+        name = Path(rel_path.replace("\\", "/")).name
+        matches = [p for p in _current_upload_paths() if Path(p).name == name]
+        return matches[0] if len(matches) == 1 else None
+
+    def _input_source_note(rel_path: str) -> str:
+        """输入文件来源提示：非本轮上传时标注，不阻断转换。
+
+        用户点名历史文件（"刚才生成的""上一个"）时本提示只是提醒，
+        转换照常执行，不改变模型的选择。
+        """
+        rel = (rel_path or "").replace("\\", "/").lstrip("/")
+        uploads = _current_upload_paths()
+        if not uploads or rel in uploads:
+            return ""
+        same_ext = [p for p in uploads if p.lower().endswith(Path(rel).suffix.lower())]
+        if same_ext:
+            return (
+                f"【注意】本次转换的输入 {rel} 不是本轮上传文件；"
+                f"本轮上传了同类文件：{'、'.join(same_ext)}。"
+                "若本次任务针对的是本轮上传文件，请改用上述路径重新调用。"
+            )
+        return (
+            f"【注意】本次转换的输入 {rel} 不是本轮上传文件；"
+            f"本轮上传文件为：{'、'.join(uploads)}。"
+        )
+
+    def _with_note(note: str, text: str) -> str:
+        """把输入来源提示前置到结果正文。"""
+        return f"{note}\n{text}" if note else text
+
+    async def _load_pdf(
+        pdf_path: str, tool_name: str
+    ) -> tuple[Optional[bytes], Optional[ToolChunk], str]:
+        """读取并校验输入 PDF，失败时返回 (None, 错误结果, 原路径)。
+
+        读取失败且传入的不是本轮上传文件时，按文件名在本轮上传原件中做
+        唯一匹配兜底（模型常见错误：沿用上一轮产物名，而本轮上传的是同名
+        或同类新文件）。
+        """
         err = _check_workspace_path(pdf_path, "pdf_path")
         if err:
-            return None, _build_result(err)
+            return None, _build_result(err), pdf_path
         rel = pdf_path.replace("\\", "/").lstrip("/")
         if not rel.lower().endswith(".pdf"):
             return None, _build_result(
                 f"错误：pdf_path 必须是 .pdf 文件（当前为 {pdf_path}）。"
-            )
+            ), pdf_path
         try:
             data = await read_file_bytes(rel)
         except Exception as e:
             logger.warning(f"[{tool_name}] 读取 PDF 失败 {rel}: {e}")
+            fallback = _match_current_upload(rel)
+            if fallback and fallback != rel:
+                try:
+                    data = await read_file_bytes(fallback)
+                except Exception:
+                    data = b""
+                if data:
+                    logger.info(
+                        f"[{tool_name}] 输入 {rel} 不存在，已回退到本轮上传文件 {fallback}"
+                    )
+                    return data, None, fallback
             return None, _build_result(
                 f"错误：读取 PDF 失败：{rel}。请先用 Glob 或 ls 确认文件存在于"
                 "会话工作区；用户上传的文件需先恢复原件到 uploads_raw/。"
-            )
+            ), pdf_path
         if not data:
-            return None, _build_result(f"错误：PDF 文件内容为空：{rel}")
+            return None, _build_result(f"错误：PDF 文件内容为空：{rel}"), rel
         if len(data) > _MAX_PDF_BYTES:
             return None, _build_result(
                 f"错误：PDF 文件 {len(data) / 1024 / 1024:.1f}MB 超过单次转换上限 "
                 f"{_MAX_PDF_BYTES // 1024 // 1024}MB，请拆分后重试。"
-            )
-        return data, None
+            ), rel
+        return data, None, rel
 
     async def pdf_to_docx(
         pdf_path: str,
@@ -396,11 +452,12 @@ def create_format_convert_tools(
             end_page: 结束页（1 基，含），默认末页
         """
         tool_name = "pdf_to_docx"
-        data, failure = await _load_pdf(pdf_path, tool_name)
+        data, failure, src = await _load_pdf(pdf_path, tool_name)
         if failure is not None:
             return failure
 
-        stem = _default_stem(pdf_path)
+        note = _input_source_note(src)
+        stem = _default_stem(src)
         if output_file_name:
             err = _check_workspace_path(output_file_name, "output_file_name")
             if err:
@@ -457,13 +514,15 @@ def create_format_convert_tools(
             logger.exception(f"[{tool_name}] 写入工作区失败 out={out_name}")
             return _build_result(f"错误：转换结果写入工作区失败：{e}")
 
-        return _build_result(
+        return _build_result(_with_note(
+            note,
             f"已成功将 PDF 转换为 Word 文档：{out_name}\n"
             f"- 转换页数：第 {start + 1}-{end} 页（文档共 {page_count} 页）\n"
             f"- 文件大小：{len(payload) / 1024:.0f}KB\n"
+            f"- 输入文件：{src}\n"
             "文件已保存到会话工作区，用户可在对话中查看和下载。"
             "请如实告知转换结果，不要额外描述未核实的版面细节。"
-        )
+        ))
 
     async def pdf_to_markdown(
         pdf_path: str,
@@ -485,11 +544,12 @@ def create_format_convert_tools(
                        默认为 "<输出主名>_images"
         """
         tool_name = "pdf_to_markdown"
-        data, failure = await _load_pdf(pdf_path, tool_name)
+        data, failure, src = await _load_pdf(pdf_path, tool_name)
         if failure is not None:
             return failure
 
-        stem = _default_stem(pdf_path)
+        note = _input_source_note(src)
+        stem = _default_stem(src)
         if output_file_name:
             err = _check_workspace_path(output_file_name, "output_file_name")
             if err:
@@ -534,6 +594,7 @@ def create_format_convert_tools(
         lines = [
             f"已成功将 PDF 转换为 Markdown：{out_name}",
             f"- 页数：{page_count} 页，正文字符数：{len(md_text)}",
+            f"- 输入文件：{src}",
         ]
         if assets:
             lines.append(f"- 图片：{len(assets)} 张，已导出到 {img_dir}/ 并在文中引用")
@@ -545,7 +606,7 @@ def create_format_convert_tools(
             "文件已保存到会话工作区，用户可查看和下载；"
             "如需排版为 Word，可继续调用 md_to_docx 或 pdf_to_docx。"
         )
-        return _build_result("\n".join(lines))
+        return _build_result(_with_note(note, "\n".join(lines)))
 
     async def extract_pdf_assets(
         pdf_path: str,
@@ -565,9 +626,11 @@ def create_format_convert_tools(
             min_bytes: 图片最小字节阈值，默认 5120
         """
         tool_name = "extract_pdf_assets"
-        data, failure = await _load_pdf(pdf_path, tool_name)
+        data, failure, src = await _load_pdf(pdf_path, tool_name)
         if failure is not None:
             return failure
+
+        note = _input_source_note(src)
 
         if output_dir:
             err = _check_workspace_path(output_dir, "output_dir")
@@ -575,7 +638,7 @@ def create_format_convert_tools(
                 return _build_result(err)
             out_dir = output_dir.replace("\\", "/").strip("/")
         else:
-            out_dir = f"{_default_stem(pdf_path)}_assets"
+            out_dir = f"{_default_stem(src)}_assets"
 
         try:
             assets, page_count = await asyncio.to_thread(
@@ -617,7 +680,7 @@ def create_format_convert_tools(
         lines.append(
             "图片文件已保存到会话工作区，用户可在对话中查看和下载。"
         )
-        return _build_result("\n".join(lines))
+        return _build_result(_with_note(note, "\n".join(lines)))
 
     async def _run_office_to_pdf(
         tool_name: str,
@@ -640,10 +703,29 @@ def create_format_convert_tools(
             data = await read_file_bytes(rel)
         except Exception as e:
             logger.warning(f"[{tool_name}] 读取失败 {rel}: {e}")
-            return _build_result(
-                f"错误：读取{label}文件失败：{rel}。请先用 Glob 或 ls 确认文件存在于"
-                "会话工作区；用户上传的文件需先恢复原件到 uploads_raw/。"
-            )
+            # 兜底：模型沿用了上一轮产物名时，按文件名在本轮上传原件中唯一定位
+            fallback = _match_current_upload(rel)
+            if fallback and fallback != rel:
+                try:
+                    data = await read_file_bytes(fallback)
+                except Exception:
+                    data = b""
+                if data:
+                    logger.info(
+                        f"[{tool_name}] 输入 {rel} 不存在，已回退到本轮上传文件 {fallback}"
+                    )
+                    rel = fallback
+                else:
+                    return _build_result(
+                        f"错误：读取{label}文件失败：{rel}。请先用 Glob 或 ls 确认"
+                        "文件存在于会话工作区；用户上传的文件需先恢复原件到 "
+                        "uploads_raw/。"
+                    )
+            else:
+                return _build_result(
+                    f"错误：读取{label}文件失败：{rel}。请先用 Glob 或 ls 确认文件存在于"
+                    "会话工作区；用户上传的文件需先恢复原件到 uploads_raw/。"
+                )
         if not data:
             return _build_result(f"错误：{label}文件内容为空：{rel}")
         if len(data) > _MAX_OFFICE_BYTES:
@@ -652,7 +734,8 @@ def create_format_convert_tools(
                 f"{_MAX_OFFICE_BYTES // 1024 // 1024}MB，请拆分后重试。"
             )
 
-        stem = _default_stem(file_path)
+        note = _input_source_note(rel)
+        stem = _default_stem(rel)
         if output_file_name:
             err = _check_workspace_path(output_file_name, "output_file_name")
             if err:
@@ -685,15 +768,17 @@ def create_format_convert_tools(
             logger.exception(f"[{tool_name}] 写入工作区失败 out={out_name}")
             return _build_result(f"错误：转换结果写入工作区失败：{e}")
 
-        return _build_result(
+        return _build_result(_with_note(
+            note,
             f"已成功将{label}转换为 PDF：{out_name}\n"
             f"- 页数：{pages} 页\n"
             f"- 文件大小：{len(payload) / 1024:.0f}KB\n"
+            f"- 输入文件：{rel}\n"
             "文件已保存到会话工作区，用户可在对话中查看和下载。\n"
             "本次为 LibreOffice 保真转换，页面设置、页眉页脚、分栏与编号"
             "均按原文档还原；仅当原文档使用了本机未安装的字体时，"
             "该字体会被替换，此时如实告知用户。"
-        )
+        ))
 
     async def docx_to_pdf(
         docx_path: str,
@@ -772,9 +857,11 @@ def create_format_convert_tools(
             end_page: 结束页（1 基，含），默认末页
         """
         tool_name = "pdf_to_images"
-        data, failure = await _load_pdf(pdf_path, tool_name)
+        data, failure, src = await _load_pdf(pdf_path, tool_name)
         if failure is not None:
             return failure
+
+        note = _input_source_note(src)
 
         if output_dir:
             err = _check_workspace_path(output_dir, "output_dir")
@@ -782,7 +869,7 @@ def create_format_convert_tools(
                 return _build_result(err)
             out_dir = output_dir.replace("\\", "/").strip("/")
         else:
-            out_dir = f"{_default_stem(pdf_path)}_pages"
+            out_dir = f"{_default_stem(src)}_pages"
         try:
             dpi_value = max(36, min(300, int(dpi)))
         except (TypeError, ValueError):
@@ -840,13 +927,15 @@ def create_format_convert_tools(
             logger.exception(f"[{tool_name}] 写入工作区失败 dir={out_dir}")
             return _build_result(f"错误：图片写入工作区失败：{e}")
 
-        return _build_result(
+        return _build_result(_with_note(
+            note,
             f"已将 PDF 第 {start + 1}-{end} 页渲染为 {len(files)} 张 PNG 图片"
             f"（{dpi_value}dpi，共 {page_count} 页），保存到 {out_dir}/：\n"
             + "\n".join(f"- {rel_path}" for rel_path, _ in files[:20])
             + (f"\n- ……其余 {len(files) - 20} 张见目录" if len(files) > 20 else "")
+            + f"\n- 输入文件：{src}"
             + "\n图片已保存到会话工作区，用户可在对话中查看和下载。"
-        )
+        ))
 
     return [
         FunctionTool(

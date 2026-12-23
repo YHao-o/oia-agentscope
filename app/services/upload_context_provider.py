@@ -70,6 +70,19 @@ _UPLOAD_READONLY_NOTICE = (
     "保留原扩展名），并在回复中说明新文件名。"
 )
 
+# 文件选择规则：对齐成熟产品的「附件属于消息、历史文件是资源」约定。
+# 本轮上传文件优先，但用户点名历史文件时仍须使用历史文件——不能一刀切
+# 只用本轮文件，否则「把刚才生成的 word 转成 PDF」会被错误地替换。
+_FILE_SELECTION_RULES = (
+    "【文件使用规则】\n"
+    "1. 文件处理类工具（格式转换、读取原件等）的输入路径，用户未点名历史文件时，"
+    "一律取本轮上传文件清单中的路径（原件优先 uploads_raw/，仅需文字内容时用 "
+    "uploads/ 解析副本）。\n"
+    "2. 用户点名历史文件（如「刚才生成的」「上一个」「那个 报告.xlsx」）时，"
+    "使用对应历史文件路径，不得替换为本轮上传文件。\n"
+    "3. 同类候选有多个且用户未点名时，先向用户确认要处理哪一个，不要自行猜测。"
+)
+
 # 解析失败文案约定：真正解析失败的文件，其正文即以「解析失败」/「解析超时」开头。
 _UPLOAD_FAILURE_NOTICE = (
     "说明：若某文件正文以「解析失败」或「解析超时」开头，表示该文件未能解析"
@@ -124,7 +137,7 @@ async def wait_for_upload_parsing(
         + ToolCallStartEvent(
             reply_id=reply_id,
             tool_call_id=tool_call_id,
-            tool_call_name="等待mineru文件解析完成",
+            tool_call_name="mineru文件解析",
             metadata={"files": [r.get("filename", "") for r in parsing]},
         ).model_dump_json()
         + "\n\n"
@@ -289,6 +302,13 @@ async def load_upload_context(
     parts.append(_UPLOAD_READONLY_NOTICE)
     # 失败文案约定：无论文件是否落盘沙箱，都提示模型正确解读失败文案
     parts.append(_UPLOAD_FAILURE_NOTICE)
+    # 本轮文件清单（逐项给出可直接传参的路径）+ 文件选择规则：
+    # 只写"原件在 uploads_raw/"不够，模型仍需自行拼路径，容易改用
+    # 上一轮留在工作区根目录的产物（多轮文件串用）。
+    file_list = _build_current_file_list(rows, sandbox_files, sandbox_originals)
+    if file_list:
+        parts.append(file_list)
+        parts.append(_FILE_SELECTION_RULES)
     for row in rows:
         content = (row.get("parsed_content") or "")[:_UPLOAD_CTX_MAX_CHARS]
         parts.append(f"=== 文件名: {row.get('filename', '')} ===")
@@ -310,6 +330,35 @@ def append_upload_context(text: str, upload_ctx: str) -> str:
     if not upload_ctx:
         return text
     return f"{text}\n\n{upload_ctx}"
+
+
+def _build_current_file_list(
+    rows: list, sandbox_files: Optional[list], sandbox_originals: Optional[list]
+) -> str:
+    """逐项列出本轮上传文件的沙箱可访问路径（原件 / 解析副本）。
+
+    模型拿到可直接复制的路径后，不必自行拼接 uploads_raw/<文件名>，
+    也就不会退回使用工作区根目录里上一轮的产物。仅列出确实写入成功的
+    路径；无任何可用路径时返回空串。
+    """
+    originals = set(sandbox_originals or [])
+    parsed = set(sandbox_files or [])
+    lines: list[str] = []
+    for row in rows or []:
+        fn = row.get("filename", "")
+        if not fn:
+            continue
+        safe = _sandbox_safe_name(fn)
+        paths: list[str] = []
+        if f"uploads_raw/{safe}" in originals:
+            paths.append(f"原件 uploads_raw/{safe}")
+        if f"uploads/{safe}.md" in parsed:
+            paths.append(f"解析副本 uploads/{safe}.md")
+        if paths:
+            lines.append(f"- {fn}（{'；'.join(paths)}）")
+    if not lines:
+        return ""
+    return "【本轮上传文件清单】\n" + "\n".join(lines)
 
 
 def _sandbox_safe_name(filename: str) -> str:
@@ -529,8 +578,8 @@ async def _build_session_archive(
     if not bound:
         return ""
     lines = [
-        "【本会话历史已处理文件】",
-        "以下文件在此前轮次已处理过，解析副本保存在沙箱工作目录 uploads/ 下；"
+        "【本会话历史已处理文件（历史上传）】",
+        "以下文件在此前轮次由用户上传并处理过，解析副本保存在沙箱工作目录 uploads/ 下；"
         "需要原件时先调用 RestoreUploadOriginal（参数为原文件名）恢复，"
         "再使用 ReadDoc / ReadXls 或 bash 读取：",
     ]
@@ -545,6 +594,9 @@ async def _build_session_archive(
             "本轮已在上方提供新上传的文件，请以本轮文件为准回答；除非用户"
             "明确点名上述历史文件（如\"刚才那个文件\"），否则不要读取历史"
             "文件副本，也不要基于历史文件内容回答本轮问题。"
+            "用户点名的是此前轮次生成的产物（如输出的 Word/PDF/表格）时，"
+            "先调用 ListHistoryFiles 查询生成文件清单，再按清单路径处理，"
+            "不要用本轮上传文件替换。"
         )
     else:
         lines.append(
