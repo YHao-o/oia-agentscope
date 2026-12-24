@@ -42,7 +42,7 @@
 
 | type | 说明 | 关键字段 |
 |---|---|---|
-| `tool_narration` | 工具调用全过程（原 `TOOL_*` 统一改写） | `narration_type`、`tool_call_id`、`tool_call_name`(START 时)、`delta`(入参/结果碎片)、`description`(**CALL_END 时后端代提取**，见下)、`state`(`success`等，RESULT_END 时) |
+| `tool_narration` | 工具调用全过程（原 `TOOL_*` 统一改写） | `narration_type`、`tool_call_id`、`tool_call_name`(START 时)、`delta`(入参/结果碎片)、`description`(**CALL_END 时后端代提取**，见下)、`state`(`success`等，RESULT_END 时)。**等待上传解析的伪工具也走完整四事件**（CALL_START→CALL_END→RESULT_START→RESULT_END），CALL_END 的 `description` 说明结果（完成/超时仍在解析/状态未知），RESULT_END 的 `state=success` 供前端停转圈 |
 | `text_narration_reclassify` | 过程文本改判通知：该模型调用有工具调用，其文本块已按正文渲染的需挪进折叠区 | `reply_id`、`blocks: [{block_id, content}]` |
 | `THINKING_BLOCK_START/DELTA/END` | 思考流 | `block_id`、`delta` |
 

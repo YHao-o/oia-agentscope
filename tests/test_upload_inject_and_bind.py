@@ -242,7 +242,7 @@ async def test_wait_no_events_when_dao_raises():
 
 @pytest.mark.asyncio
 async def test_wait_emits_start_end_pair_on_completion(monkeypatch):
-    """解析中→完成：恰好 START+END 两个事件，id 复用、字段正确。"""
+    """解析中→完成：CALL 对 + RESULT 对四个事件，id 复用、字段正确。"""
     monkeypatch.setattr(ucp, "_UPLOAD_WAIT_TIMEOUT", 5.0)
     monkeypatch.setattr(ucp, "_UPLOAD_WAIT_POLL_INTERVAL", 0.01)
     dao = _ScriptedParsingDao([
@@ -254,23 +254,33 @@ async def test_wait_emits_start_end_pair_on_completion(monkeypatch):
         ev async for ev in wait_for_upload_parsing(_make_request(dao), "s1")
     ]
 
-    assert len(events) == 2
-    start, end = _parse_sse(events[0]), _parse_sse(events[1])
+    assert len(events) == 4
+    start, call_end, result_start, result_end = (
+        _parse_sse(events[0]), _parse_sse(events[1]),
+        _parse_sse(events[2]), _parse_sse(events[3]),
+    )
     assert start["type"] == "TOOL_CALL_START"
-    assert start["tool_call_name"] == "等待mineru文件解析完成"
+    assert start["tool_call_name"] == "mineru文件解析"
     assert start["reply_id"] and start["tool_call_id"]
     assert start["reply_id"].startswith("upload-wait-")
     assert start["tool_call_id"].startswith("upload-wait-")
     assert start["metadata"]["files"] == ["a.pdf"]
-    assert end["type"] == "TOOL_CALL_END"
-    # END 复用 START 的 reply_id / tool_call_id
-    assert end["reply_id"] == start["reply_id"]
-    assert end["tool_call_id"] == start["tool_call_id"]
+    # CALL_END 只代表入参吐完（前端状态仍是 streaming），带结果描述
+    assert call_end["type"] == "TOOL_CALL_END"
+    assert call_end["description"] == "文件解析完成"
+    # RESULT 阶段才是完成信号：前端 TOOL_RESULT_END 才停转圈
+    assert result_start["type"] == "TOOL_RESULT_START"
+    assert result_start["tool_call_name"] == start["tool_call_name"]
+    assert result_end["type"] == "TOOL_RESULT_END"
+    assert result_end["state"] == "success"
+    for ev in (call_end, result_start, result_end):
+        assert ev["reply_id"] == start["reply_id"]
+        assert ev["tool_call_id"] == start["tool_call_id"]
 
 
 @pytest.mark.asyncio
 async def test_wait_times_out_and_emits_end(monkeypatch):
-    """始终未完成：超时后停止轮询并发 END（同样恰好两个事件）。"""
+    """始终未完成：超时后停止轮询并发完整 CALL+RESULT 事件对。"""
     monkeypatch.setattr(ucp, "_UPLOAD_WAIT_TIMEOUT", 0.05)
     monkeypatch.setattr(ucp, "_UPLOAD_WAIT_POLL_INTERVAL", 0.01)
     dao = _ScriptedParsingDao([
@@ -281,18 +291,22 @@ async def test_wait_times_out_and_emits_end(monkeypatch):
         ev async for ev in wait_for_upload_parsing(_make_request(dao), "s1")
     ]
 
-    assert len(events) == 2
-    start, end = _parse_sse(events[0]), _parse_sse(events[1])
+    assert len(events) == 4
+    start = _parse_sse(events[0])
     assert start["type"] == "TOOL_CALL_START"
-    assert end["type"] == "TOOL_CALL_END"
-    assert end["tool_call_id"] == start["tool_call_id"]
+    assert _parse_sse(events[1])["type"] == "TOOL_CALL_END"
+    assert _parse_sse(events[2])["type"] == "TOOL_RESULT_START"
+    assert _parse_sse(events[3])["type"] == "TOOL_RESULT_END"
+    # 超时也在描述里说明仍在解析，前端条目不显示"完成"
+    assert "超时" in _parse_sse(events[1])["description"]
+    assert "a.pdf" in _parse_sse(events[1])["description"]
     # 超时前轮询了多次（1 次首查 + 若干次轮询）
     assert dao.calls >= 2
 
 
 @pytest.mark.asyncio
 async def test_wait_stops_polling_on_dao_error(monkeypatch):
-    """轮询中 DAO 异常：立即停止等待，END 事件仍发出收尾。"""
+    """轮询中 DAO 异常：立即停止等待，CALL+RESULT 事件仍发完整收尾。"""
     monkeypatch.setattr(ucp, "_UPLOAD_WAIT_TIMEOUT", 5.0)
     monkeypatch.setattr(ucp, "_UPLOAD_WAIT_POLL_INTERVAL", 0.01)
     dao = _ScriptedParsingDao([
@@ -304,9 +318,11 @@ async def test_wait_stops_polling_on_dao_error(monkeypatch):
         ev async for ev in wait_for_upload_parsing(_make_request(dao), "s1")
     ]
 
-    assert len(events) == 2
+    assert len(events) == 4
     assert _parse_sse(events[0])["type"] == "TOOL_CALL_START"
     assert _parse_sse(events[1])["type"] == "TOOL_CALL_END"
+    assert _parse_sse(events[2])["type"] == "TOOL_RESULT_START"
+    assert _parse_sse(events[3])["type"] == "TOOL_RESULT_END"
     assert dao.calls == 2  # 异常后不再轮询
 
 

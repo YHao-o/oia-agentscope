@@ -4,12 +4,18 @@
 request.app.state.upload_file_dao，不依赖服务实例状态。
 """
 import asyncio
+import json
 import logging
 import time
 import uuid
 from typing import Any, AsyncGenerator, Optional
 
-from agentscope.event import ToolCallStartEvent, ToolCallEndEvent
+from agentscope.event import (
+    ToolCallStartEvent,
+    ToolCallEndEvent,
+    ToolResultStartEvent,
+    ToolResultEndEvent,
+)
 
 from app.config import UPLOAD_PARSE_TIMEOUT
 
@@ -132,33 +138,72 @@ async def wait_for_upload_parsing(
 
     reply_id = f"upload-wait-{uuid.uuid4().hex[:12]}"
     tool_call_id = f"upload-wait-{uuid.uuid4().hex[:12]}"
+    tool_name = "mineru文件解析"
     yield (
         "data: "
         + ToolCallStartEvent(
             reply_id=reply_id,
             tool_call_id=tool_call_id,
-            tool_call_name="mineru文件解析",
+            tool_call_name=tool_name,
             metadata={"files": [r.get("filename", "") for r in parsing]},
         ).model_dump_json()
         + "\n\n"
     )
     deadline = time.monotonic() + _UPLOAD_WAIT_TIMEOUT
+    # 结束标志要带结果：只发一个无状态的 END，前端无法区分"解析完成"与
+    # "等待超时、文件仍在后台解析"，超时后卡片会一直停在解析中的观感
+    outcome, last_parsing = "completed", []
     while True:
         await asyncio.sleep(_UPLOAD_WAIT_POLL_INTERVAL)
         try:
             parsing = await dao.load_unbound_parsing(session_id)
         except Exception:
             logger.warning("[OrchestratorService] 轮询解析状态失败，停止等待", exc_info=True)
+            outcome = "unknown"
             break
         if not parsing:
             break
         if time.monotonic() >= deadline:
+            outcome = "timeout"
+            last_parsing = [
+                str(r.get("filename") or "") for r in parsing
+            ]
             break
-    yield (
-        "data: "
-        + ToolCallEndEvent(
+    # 先取 JSON 文本再解析：事件里的 created_at 等字段在 model_dump() 下仍是
+    # datetime，直接 json.dumps 会抛 TypeError 打断整条流
+    end_event = json.loads(
+        ToolCallEndEvent(
             reply_id=reply_id,
             tool_call_id=tool_call_id,
+        ).model_dump_json()
+    )
+    # 描述带上等待结果：超时/异常时让前端条目能说明"仍在后台解析"
+    if outcome == "timeout":
+        names = "、".join(n for n in last_parsing if n) or "上传文件"
+        end_event["description"] = f"等待解析超时，{names} 仍在后台解析"
+    elif outcome == "unknown":
+        end_event["description"] = "解析状态未知，继续回答"
+    else:
+        end_event["description"] = "文件解析完成"
+    yield "data: " + json.dumps(end_event, ensure_ascii=False) + "\n\n"
+    # 补结果阶段：前端 TOOL_CALL_END 只代表"入参吐完"，状态仍是 streaming；
+    # 只有 TOOL_RESULT_END 才会 finalizeModule 停转圈。伪工具没有真实结果，
+    # 但必须补齐这段事件对，否则步骤行一直转到整轮结束才消失。
+    yield (
+        "data: "
+        + ToolResultStartEvent(
+            reply_id=reply_id,
+            tool_call_id=tool_call_id,
+            tool_call_name=tool_name,
+        ).model_dump_json()
+        + "\n\n"
+    )
+    yield (
+        "data: "
+        + ToolResultEndEvent(
+            reply_id=reply_id,
+            tool_call_id=tool_call_id,
+            state="success",
         ).model_dump_json()
         + "\n\n"
     )

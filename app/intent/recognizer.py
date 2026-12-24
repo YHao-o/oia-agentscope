@@ -8,6 +8,7 @@ from openai import AsyncOpenAI
 
 from app.intent.llm_client import chat_complete, create_async_client, extract_json
 from app.intent.models import Intent, IntentConfig, IntentResult
+from app.intent.rewriter import check_rewrite_faithfulness
 
 logger = logging.getLogger(__name__)
 
@@ -171,7 +172,44 @@ class IntentRecognizer:
             intents.append(Intent(
                 id="general_chat", query=original_query, agent="general_agent",
             ))
-        return intents
+        return self._repair_dropped_material(intents, original_query)
+
+    @staticmethod
+    def _repair_dropped_material(intents: List[Intent], original_query: str) -> List[Intent]:
+        """意图 query 丢失用户粘贴材料时回填原始输入。
+
+        识别 LLM 会把每个意图的 query 改写成简短任务描述，用户直接粘贴的
+        JSON/代码/长文本常被压缩掉；而下游智能体只拿 intent.query（不含
+        原始消息），材料一丢就只能靠猜或去工作区翻文件。这里复用查询改写
+        的保真护栏：命中材料丢失时，单意图直接用原始输入，多意图保留任务
+        描述并附上原始输入。
+        """
+        if len(intents) == 1:
+            only = intents[0]
+            if check_rewrite_faithfulness(original_query, only.query):
+                return [Intent(
+                    id=only.id, query=original_query,
+                    params=only.params, agent=only.agent,
+                )]
+            return intents
+        repaired: List[Intent] = []
+        # 多意图只回填"确属粘贴材料"的丢失：正常拆分会让子 query 合理变短，
+        # 仅按长度收缩判断会把每个子任务都灌一遍原文（prompt 膨胀）
+        material_reasons = {
+            "code-block-dropped", "material-dropped", "quoted-content-dropped",
+        }
+        for intent in intents:
+            reason = check_rewrite_faithfulness(original_query, intent.query)
+            if reason and reason in material_reasons:
+                repaired.append(Intent(
+                    id=intent.id,
+                    query=f"{intent.query}\n\n【用户原始输入（含粘贴材料）】\n{original_query}",
+                    params=intent.params,
+                    agent=intent.agent,
+                ))
+            else:
+                repaired.append(intent)
+        return repaired
 
     # ==================== 第二次 LLM：意图编排 ====================
 
