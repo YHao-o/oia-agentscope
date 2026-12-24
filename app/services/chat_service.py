@@ -445,11 +445,10 @@ async def _persist_conversation_history(
         citations = sanitize_text_recursive(citations)
         bocha_sum = sanitize_text_recursive(bocha_sum)
         content_parts = sanitize_text_recursive(content_parts)
-        # 剥离后置改判的内部块标记：_bk 仅供流内 text_narration_reclassify
-        # 剔除降级块使用，不应入库
+        # 剥离内部块标记：_bk（改判剔除用）、_rid（并行归组用）只在流内有效
         if content_parts:
             content_parts = [
-                {k: v for k, v in p.items() if k != "_bk"}
+                {k: v for k, v in p.items() if k not in ("_bk", "_rid")}
                 for p in content_parts
             ]
 
@@ -1243,20 +1242,64 @@ async def generate_response(
             logger.warning("[chat_service] 加载用户技能中文标签失败", exc_info=True)
         return labels
 
-    def _collect_visible_text_delta(delta: str, block_key):
+    def _collect_visible_text_delta(delta: str, block_key, reply_id: str = ""):
         if not delta:
             return
+        rid = reply_id or None
         if (
             collected_content_parts
             and collected_content_parts[-1]["type"] == "text"
             and collected_content_parts[-1].get("_bk") == block_key
+            # 并行编排时两个智能体同时产出文本：只有同 reply（且同块）
+            # 才能合并，避免无账本（block_key 为 None）时跨智能体拼文本
+            and collected_content_parts[-1].get("_rid") == rid
         ):
             collected_content_parts[-1]["content"] += delta
         else:
             part = {"type": "text", "content": delta}
             if block_key is not None:
                 part["_bk"] = block_key
+            if rid:
+                part["_rid"] = rid
             collected_content_parts.append(part)
+
+    def _group_parts_by_reply(parts: List[dict]) -> List[dict]:
+        """按 reply_id 归组 content_parts（并行编排时各路正文按智能体聚拢）。
+
+        落库/回放用的是"最终结果"而非实时交错画面：并行时两个智能体
+        同时流式，按到达顺序会得到 A段1、B段1、A段2… 的历史记录，回放
+        顺序混乱。归组后保持"智能体首次出现顺序 + 各自内部原序"，并把
+        同一智能体被交错切开的相邻正文重新合并为一段；组件（图表/卡片）
+        跟着所属智能体一起搬，不丢失穿插关系。
+        单智能体轮次只有一个 reply，顺序不变（仅合并相邻正文段）。
+        """
+        buckets: Dict[str, List[dict]] = {}
+        order: List[str] = []
+        for part in parts:
+            rid = ((part or {}).get("_rid") or "")
+            if rid not in buckets:
+                buckets[rid] = []
+                order.append(rid)
+            buckets[rid].append(part)
+        grouped: List[dict] = []
+        for rid in order:
+            merged: List[dict] = []
+            for part in buckets[rid]:
+                if (
+                    merged
+                    and merged[-1].get("type") == "text"
+                    and part.get("type") == "text"
+                ):
+                    merged[-1] = {
+                        **merged[-1],
+                        "content": merged[-1].get("content", "") + part.get("content", ""),
+                    }
+                else:
+                    merged.append(dict(part))
+            grouped.extend(merged)
+        return grouped
+
+
 
     def _record_text_event(reply_id: str, event_type: str, payload: dict):
         ledger = text_call_ledgers[reply_id]
@@ -1358,7 +1401,7 @@ async def generate_response(
             message_pair_id=message_pair_id,
             citations=collected_citations,
             bocha_sum=collected_bocha_sum,
-            content_parts=collected_content_parts,
+            content_parts=_group_parts_by_reply(collected_content_parts),
             round_state=round_state,
             round_start=round_start_str,
         )
@@ -1735,6 +1778,7 @@ async def generate_response(
                             _collect_visible_text_delta(
                                 payload.get("delta", ""),
                                 _current_block_key(reply_id),
+                                reply_id,
                             )
 
                         if event_type == "policy_qa_citations":
@@ -1759,6 +1803,9 @@ async def generate_response(
                                         else "custom_component"
                                     ),
                                     "component": component.get("component"),
+                                    # 归属智能体：并行归组时组件跟着所属
+                                    # 智能体一起搬，图表不跑到别的回答里
+                                    **({"_rid": reply_id} if reply_id else {}),
                                 })
                     except Exception:
                         logger.debug("[chat_service] 事件解析跳过", exc_info=True)
@@ -1904,7 +1951,7 @@ async def generate_response(
                 if not final_output:
                     final_output = "\n".join(
                         p.get("content", "")
-                        for p in collected_content_parts
+                        for p in _group_parts_by_reply(collected_content_parts)
                         if p.get("type") == "text"
                     ).strip()
                 if not final_output:

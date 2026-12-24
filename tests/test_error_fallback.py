@@ -444,6 +444,42 @@ async def test_tool_call_text_demoted_by_reclassify(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_parallel_interleaved_text_grouped_by_reply(monkeypatch):
+    """并行编排两个智能体交错流式：content_parts 按 reply 归组落库。
+
+    落库正文取 summary；content_parts 里各智能体的正文按首次出现顺序
+    聚拢并合并成一段，不保留实时交错顺序，也不带内部 _rid 标记。
+    """
+    def sse(payload):
+        return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
+
+    ra, rb = {"reply_id": "rA"}, {"reply_id": "rB"}
+    events, session_service = await _run_generate(monkeypatch, [
+        sse({**ra, "type": "MODEL_CALL_START"}),
+        sse({**rb, "type": "MODEL_CALL_START"}),
+        sse({**ra, "type": "TEXT_BLOCK_START", "block_id": "b1"}),
+        sse({**rb, "type": "TEXT_BLOCK_START", "block_id": "b1"}),
+        sse({**ra, "type": "TEXT_BLOCK_DELTA", "block_id": "b1", "delta": "A段1"}),
+        sse({**rb, "type": "TEXT_BLOCK_DELTA", "block_id": "b1", "delta": "B段1"}),
+        sse({**ra, "type": "TEXT_BLOCK_DELTA", "block_id": "b1", "delta": "A段2"}),
+        sse({**rb, "type": "TEXT_BLOCK_DELTA", "block_id": "b1", "delta": "B段2"}),
+        sse({**ra, "type": "TEXT_BLOCK_END", "block_id": "b1"}),
+        sse({**rb, "type": "TEXT_BLOCK_END", "block_id": "b1"}),
+        sse({**ra, "type": "MODEL_CALL_END"}),
+        sse({**rb, "type": "MODEL_CALL_END"}),
+        'data: {"type":"summary","content":"汇总答案"}\n\n',
+    ])
+
+    persisted = session_service.append_messages.await_args.args[2]
+    assistant = next(m for m in persisted if m["role"] == "assistant")
+    assert assistant["content"] == "汇总答案"
+    assert assistant["content_parts"] == [
+        {"type": "text", "content": "A段1A段2"},
+        {"type": "text", "content": "B段1B段2"},
+    ]
+
+
+@pytest.mark.asyncio
 async def test_summary_filter_preserves_extra_answer_content(monkeypatch):
     """summary 比正文流多出的内容保留，只删除已确认的过程旁白。"""
     events, _ = await _run_generate(monkeypatch, [

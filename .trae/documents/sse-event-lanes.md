@@ -157,7 +157,7 @@ Agent 执行
 1. `chat_service` 新增 `_LANE_BY_TYPE` 映射与 `seq` 计数器（每轮重置）。
 2. 在透传点统一改写 payload：`{"...原始字段", "lane": lane, "seq": n}`；白名单特殊处理的事件（`error`、`bocha_sum`、组件提取）同样补字段。
 3. 组件 JSON 去重：`TOOL_RESULT_TEXT_DELTA` 透传前剔除已提取的组件 JSON 片段。
-4. `content_parts` 落库逻辑不变（当前只存 text / custom_component / feedback_component），旁白与过程不入库。
+4. `content_parts` 落库逻辑不变（当前只存 text / custom_component / feedback_component），旁白与过程不入库；并行编排轮落库前按 reply_id 归组：各智能体正文按首次出现顺序聚拢、相邻 text 合并成一段，组件跟着所属智能体搬（实时 SSE 仍交错透传，前端不受影响）。
 5. 前端按 `lane` 分流渲染，`type` 继续用于细分样式；未识别 `lane` 时回退旧逻辑。
 6. 观察一个版本后，再评估是否执行方案 B（type 收敛为六类）。
 
