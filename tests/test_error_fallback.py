@@ -412,24 +412,35 @@ def _model_text_events(reply_id: str, text: str, with_tool: bool):
 
 
 @pytest.mark.asyncio
-async def test_tool_call_text_becomes_narration_not_content(monkeypatch):
-    """有工具调用的 model call 文本转为旁白；最终无工具调用文本才是正文。"""
+async def test_tool_call_text_demoted_by_reclassify(monkeypatch):
+    """有工具调用的 model call 文本照常流式下发；MODEL_CALL_END 时补发
+    text_narration_reclassify，content_parts 剔除该块，summary 过滤旁白，
+    落库不带内部 _bk 标记。"""
     events, session_service = await _run_generate(monkeypatch, [
         *_model_text_events("r1", "先读取配置", with_tool=True),
         *_model_text_events("r1", "最终答案", with_tool=False),
         'data: {"type":"summary","content":"先读取配置\\n\\n\\n最终答案"}\n\n',
     ])
 
-    narration = [e for e in events if e.get("type") == "text_narration"]
-    assert len(narration) == 1
-    assert narration[0]["content"] == "先读取配置"
+    # 文本照常流式出现（未被拦截缓冲），降级块在前、可见块在后
     visible = [e.get("delta") for e in events if e.get("type") == "TEXT_BLOCK_DELTA"]
-    assert visible == ["最终答案"]
+    assert visible == ["先读取配置", "最终答案"]
+    # 第一 call 结束时补发一条改判事件（第二 call 无工具不补发）
+    reclassify = [e for e in events if e.get("type") == "text_narration_reclassify"]
+    assert len(reclassify) == 1
+    assert reclassify[0]["reply_id"] == "r1"
+    assert reclassify[0]["blocks"][0]["block_id"] == "b1"
+    assert reclassify[0]["blocks"][0]["content"] == "先读取配置"
+    # summary 剔除旁白
     summary = next(e for e in events if e.get("type") == "summary")
     assert summary["content"] == "最终答案"
+    # 落库正文为过滤后 summary；content_parts 只剩可见文本、无 _bk 标记
     persisted = session_service.append_messages.await_args.args[2]
     assistant = next(m for m in persisted if m["role"] == "assistant")
     assert assistant["content"] == "最终答案"
+    assert assistant["content_parts"] == [
+        {"type": "text", "content": "最终答案"}
+    ]
 
 
 @pytest.mark.asyncio

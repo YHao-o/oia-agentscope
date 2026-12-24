@@ -544,7 +544,10 @@ def create_format_convert_tools(
             output_file_name: 输出 Markdown 文件名（可选），默认沿用 PDF 主名
             with_images: 是否同时导出内嵌图片并在 Markdown 中引用，默认 True
             image_dir: 图片输出目录（工作区相对路径，可选），
-                       默认为 "<输出主名>_images"
+                       默认为 ".work/<输出主名>_images"——中间产物目录，
+                       不进交付快照（deliver_files 未申报时的回退全量
+                       不会把这批内嵌图片返回给用户）；需要交付图片时
+                       用 extract_pdf_assets 或显式传 image_dir
             description: 一句话说明本步骤目的（不超过 10 字），将展示给用户。
         """
         tool_name = "pdf_to_markdown"
@@ -565,7 +568,9 @@ def create_format_convert_tools(
                 return _build_result(err)
             img_dir = image_dir.replace("\\", "/").strip("/")
         else:
-            img_dir = f"{Path(out_name).stem}_images"
+            # 默认进 .work/ 中间产物目录：快照差分排除该前缀，
+            # 摘要等未申报场景不会把 PDF 拆出的成批内嵌图片当交付物返回
+            img_dir = f".work/{Path(out_name).stem}_images"
 
         try:
             md_text, assets, page_count, empty_pages = await asyncio.to_thread(

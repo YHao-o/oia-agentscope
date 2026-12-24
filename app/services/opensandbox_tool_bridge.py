@@ -93,6 +93,12 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
             description: 一句话说明本条命令的目的（不超过 10 字），将展示给用户。
             timeout: Optional timeout in milliseconds (default: 120000).
         """
+        # 越界审计先于熔断计数：被拒命令不占熔断额度，
+        # 避免熔断回执引用更早一次成功执行的旧输出误导模型
+        try:
+            adapter.audit_bash_command(command)
+        except ValueError as e:
+            return _text_chunk(f"错误：{e}")
         repeat = bash_breaker.count((command, timeout))
         if bash_breaker.tripped(repeat):
             logger.warning(
@@ -124,6 +130,10 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
         Args:
             file_path: The absolute path of the file to read.
             description: 一句话说明本次读取的目的（不超过 10 字），将展示给用户。
+
+        Notes:
+            只可读取当前会话工作区、/workspace/skills 与 /tmp 内的文件，
+            其它路径会被拒绝并返回错误提示。
         """
         try:
             content = await adapter.read(file_path)
@@ -195,6 +205,9 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
             pattern: The glob pattern to match (e.g., "*.py", "**/*.json").
             path: The directory to search in (defaults to workspace directory).
             description: 一句话说明本次查找的目的（不超过 10 字），将展示给用户。
+
+        Notes:
+            搜索根只可位于当前会话工作区、/workspace/skills 与 /tmp 内。
         """
         try:
             results = await adapter.glob(pattern, path)
@@ -213,6 +226,9 @@ def create_opensandbox_tools(adapter: OpenSandboxToolAdapter, checkpoint=None) -
             pattern: The regex pattern to search for.
             path: The directory to search in (defaults to workspace directory).
             description: 一句话说明本次搜索的目的（不超过 10 字），将展示给用户。
+
+        Notes:
+            搜索根只可位于当前会话工作区、/workspace/skills 与 /tmp 内。
         """
         try:
             result = await adapter.grep(pattern, path)

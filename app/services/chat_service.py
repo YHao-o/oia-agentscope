@@ -24,8 +24,14 @@ import yaml
 from agentscope.credential import OpenAICredential
 from agentscope.model import OpenAIChatModel
 
-from app.config import LLM_INPUT_PROBE_ENABLED, MODEL_CONFIG_PATH, SESSION_FILES_PERSIST_DIR
+from app.config import (
+    LLM_INPUT_PROBE_ENABLED,
+    MODEL_CONFIG_PATH,
+    SESSION_FILES_PERSIST_DIR,
+    SKILL_CONFIG_PATH,
+)
 from app.services.trace_serial import get_serial, set_serial
+from app.services.user_config_service import load_config_bundle
 from app.services.file_change_detector import diff, filter_allowed, resolve_allowed_extensions
 from app.services.langfuse_service import LangfuseService, derive_trace_id
 from app.services.agent_state_store import persist_agent_state
@@ -439,6 +445,13 @@ async def _persist_conversation_history(
         citations = sanitize_text_recursive(citations)
         bocha_sum = sanitize_text_recursive(bocha_sum)
         content_parts = sanitize_text_recursive(content_parts)
+        # 剥离后置改判的内部块标记：_bk 仅供流内 text_narration_reclassify
+        # 剔除降级块使用，不应入库
+        if content_parts:
+            content_parts = [
+                {k: v for k, v in p.items() if k != "_bk"}
+                for p in content_parts
+            ]
 
         # tokens 口径：user 行 = 本地文本估算（非接口值）；assistant 行 = 本轮
         # 所有模型调用 input+output 之和（真实 usage）；表内不区分输入/输出。
@@ -880,6 +893,120 @@ def create_model_from_config(model_config: dict, message_pair_id: str = ""):
 _COMPONENT_TYPES = {"chart", "volume_chart", "selectable_list", "confirm_action","feedback_chart"}
 
 
+# 本地技能 ID → 中文短标签的懒加载缓存（skill_config.yml description）
+_SKILL_CN_NAMES: Optional[Dict[str, str]] = None
+
+
+def _skill_desc_label(desc: str) -> str:
+    """从技能 description 派生中文短标签。
+
+    优先冒号前短语（如"翻译与本地化：…"→"翻译与本地化"），其次逗号前
+    短语，再不行截前 20 字；截断落在括号中间时掐掉未闭合的残段
+    （如"…（qwen-image-"）。本地与 mng 技能的 description 共用。
+    """
+    head = re.split(r"[:：]", desc, 1)[0]
+    if not 2 <= len(head) <= 16:
+        head = re.split(r"[,，]", desc, 1)[0]
+    return re.sub(r"[（(][^）)]*$", "", head[:20]).strip()
+
+
+def _skill_cn_label(
+    skill_id: str,
+    extra_labels: Optional[Dict[str, str]] = None,
+) -> Optional[str]:
+    """技能 ID → 中文短标签。
+
+    extra_labels 优先（本用户 merged_skills 派生的 name→中文短标签，
+    覆盖 mng 动态技能——mng 中文名存于 merged_skills[].description）；
+    未命中再查本地静态表（config/skill_config.yml）。均未命中返回
+    None，由调用方回退英文 ID。
+    """
+    if extra_labels:
+        label = extra_labels.get(skill_id)
+        if label:
+            return label
+    global _SKILL_CN_NAMES
+    if _SKILL_CN_NAMES is None:
+        mapping: Dict[str, str] = {}
+        try:
+            with open(SKILL_CONFIG_PATH, "r", encoding="utf-8") as f:
+                for item in (yaml.safe_load(f) or {}).get("skills", []):
+                    if not isinstance(item, dict):
+                        continue
+                    sid = str(item.get("name") or "")
+                    desc = str(item.get("description") or "").strip()
+                    if not sid or not desc:
+                        continue
+                    head = _skill_desc_label(desc)
+                    if head:
+                        mapping[sid] = head
+        except Exception:
+            # 读取失败不缓存，下次调用重试；技能标题回退英文 ID 不影响主流程
+            logger.warning("[chat_service] 加载技能中文标签失败", exc_info=True)
+            return None
+        _SKILL_CN_NAMES = mapping
+    return _SKILL_CN_NAMES.get(skill_id)
+
+
+def _tool_display_description(
+    tool_name: Any,
+    args_json: str,
+    skill_labels: Optional[Dict[str, str]] = None,
+) -> Optional[str]:
+    """从工具调用累积入参中提取展示描述。
+
+    优先取模型在入参里写的 description（工具签名约定 ≤10 字，超长截断）；
+    缺失时按已知字段合成短标签：Bash 取命令首行、Read/Write/Edit 取文件名、
+    Glob/Grep 取 pattern、技能加载取中文短标签（本用户 merged_skills 优先，
+    本地静态 skill_config.yml 兜底，均未命中回退英文 ID）、query 类参数取
+    前缀——保证 TOOL_CALL_END 事件总能给前端一个可读的折叠区标题（含
+    agentscope 内置 skill 工具与 MCP 工具等加不了 description 参数的场景）。
+    """
+    try:
+        obj = json.loads(args_json or "{}")
+    except Exception:
+        return None
+    if not isinstance(obj, dict):
+        return None
+    if isinstance(obj.get("raw_input"), dict):
+        merged = dict(obj["raw_input"])
+        merged.update(
+            {k: v for k, v in obj.items() if k != "raw_input"}
+        )
+        obj = merged
+    desc = str(obj.get("description") or "").strip()
+    if desc:
+        return desc[:30]
+    name = str(tool_name or "")
+
+    def _first_line(value) -> str:
+        text = str(value or "").strip()
+        return text.splitlines()[0].strip() if text else ""
+
+    if name == "Bash":
+        command = _first_line(obj.get("command"))
+        return command[:40] if command else None
+    path = obj.get("file_path") or obj.get("path")
+    if path:
+        base = os.path.basename(str(path)) or str(path)
+        verb = {"Read": "读取", "Write": "写入", "Edit": "编辑"}.get(name)
+        return f"{verb} {base}"[:40] if verb else base[:40]
+    pattern = obj.get("pattern")
+    if pattern:
+        verb = "查找" if name == "Glob" else "搜索"
+        return f"{verb} {str(pattern)[:30]}".strip()
+    for key in ("skill_name", "skill"):
+        value = obj.get(key)
+        if value:
+            sid = str(value)
+            label = _skill_cn_label(sid, skill_labels) or sid[:30]
+            return f"加载技能 {label}".strip()
+    query = obj.get("query")
+    if query:
+        return f"搜索 {str(query)[:30]}".strip()
+    return None
+
+
 def _remove_text_narration(summary: str, narration_texts: List[str]) -> str:
     """从编排 summary 中精确剔除已判定为过程旁白的文本块。
 
@@ -1078,80 +1205,108 @@ async def generate_response(
     # custom_component part 来自工具结果流提取的组件；
     # 整轮无正文流（降级链路只发 summary）时结束时用 summary 兜底补 text
     collected_content_parts: List[dict] = []
-    # 本轮是否收到过正文流式 delta（TEXT_BLOCK_DELTA）
-    text_delta_seen = False
-    # 文本级旁白：按 reply_id 暂存每个 model call 的 TEXT_BLOCK_*。
-    # 该 model call 若产生工具调用，文本改发 text_narration，不进正文/
-    # content_parts；无工具调用时才原样补发为正文。summary 同步剔除旁白。
-    text_call_buffers: Dict[str, dict] = {}
+    # 文本级旁白（后置改判）：TEXT_BLOCK_* 照常流式下发前端，同时按 reply_id
+    # 记账块文本；model call 结束时若该轮有工具调用，补发一条
+    # text_narration_reclassify（带 block_id 与完整文本），前端把已渲染的对应
+    # 块挪进折叠区；后端同步从 content_parts 剔除这些块（text part 打 _bk
+    # 内部标记，落库前在 _persist_conversation_history 统一剥离）。
+    text_call_ledgers: Dict[str, dict] = {}
     narration_texts: List[str] = []
+    call_seq = 0
+    # 工具旁白描述提取状态：入参碎片按 tool_call_id 累积，名称从 START 事件记录
+    # （TOOL_CALL_END 本身不带工具名）；CALL_END 时交给 _tool_display_description
+    tool_call_args: Dict[str, str] = {}
+    tool_call_names: Dict[str, str] = {}
+    # 用户级技能中文标签（merged_skills 的 name→短标签，含 mng 动态技能：
+    # mng 中文名存于 description）：首个工具调用出现时懒加载一次（缓存命中
+    # 仅一次 Redis 读），供 TOOL_CALL_END 的技能描述合成优先于本地静态表
+    user_skill_labels: Dict[str, str] = {}
+    user_skill_labels_loaded = False
 
-    def _collect_visible_text_delta(delta: str):
-        nonlocal text_delta_seen
+    async def _load_user_skill_labels() -> Dict[str, str]:
+        """本用户 merged_skills 的 name→中文短标签（登录时已融合并缓存）。"""
+        labels: Dict[str, str] = {}
+        try:
+            bundle = await load_config_bundle(user_id, redis_client)
+            for item in bundle.get("merged_skills", []) or []:
+                if not isinstance(item, dict):
+                    continue
+                sid = str(item.get("name") or "")
+                desc = str(item.get("description") or "").strip()
+                if not sid or not desc:
+                    continue
+                label = _skill_desc_label(desc)
+                if label:
+                    labels[sid] = label
+        except Exception:
+            # 加载失败仅影响技能标题回退英文 ID，不影响主流程
+            logger.warning("[chat_service] 加载用户技能中文标签失败", exc_info=True)
+        return labels
+
+    def _collect_visible_text_delta(delta: str, block_key):
         if not delta:
             return
-        text_delta_seen = True
         if (
             collected_content_parts
             and collected_content_parts[-1]["type"] == "text"
+            and collected_content_parts[-1].get("_bk") == block_key
         ):
             collected_content_parts[-1]["content"] += delta
         else:
-            collected_content_parts.append({
-                "type": "text",
-                "content": delta,
+            part = {"type": "text", "content": delta}
+            if block_key is not None:
+                part["_bk"] = block_key
+            collected_content_parts.append(part)
+
+    def _record_text_event(reply_id: str, event_type: str, payload: dict):
+        ledger = text_call_ledgers[reply_id]
+        if event_type == "TEXT_BLOCK_START" or ledger["current"] is None:
+            ledger["blocks"].append({
+                "block_id": str(payload.get("block_id") or ""),
+                "text": "",
             })
+            ledger["current"] = ledger["blocks"][-1]
+        block = ledger["current"]
+        if event_type == "TEXT_BLOCK_DELTA":
+            block["text"] += payload.get("delta", "")
+        elif event_type == "TEXT_BLOCK_END":
+            ledger["current"] = None
 
-    def _buffer_text_event(reply_id: str, event_type: str,
-                           event_str: str, payload: dict):
-        buf = text_call_buffers[reply_id]
-        if event_type == "TEXT_BLOCK_START" or buf["current"] is None:
-            buf["blocks"].append({"events": [], "parts": []})
-            buf["current"] = buf["blocks"][-1]
-        block = buf["current"]
-        delta = payload.get("delta", "") if event_type == "TEXT_BLOCK_DELTA" else None
-        block["events"].append((event_str, delta))
-        if delta:
-            block["parts"].append(delta)
-        if event_type == "TEXT_BLOCK_END":
-            buf["current"] = None
+    def _current_block_key(reply_id: str):
+        ledger = text_call_ledgers.get(reply_id)
+        if not ledger or ledger["current"] is None:
+            return None
+        return f"{ledger['seq']}:{ledger['current']['block_id']}"
 
-    def _take_text_call_events(reply_id: str):
-        buf = text_call_buffers.pop(reply_id, None)
-        if not buf:
-            return []
-        if not buf["has_tool"]:
-            return [
-                item
-                for block in buf["blocks"]
-                for item in block["events"]
-            ]
-        emitted = []
-        for block in buf["blocks"]:
-            text = "".join(block["parts"])
-            if not text:
+    def _apply_reclassify(reply_id: str, ledger: dict):
+        blocks = []
+        demoted_keys = set()
+        for block in ledger["blocks"]:
+            if not block["text"]:
                 continue
-            narration_texts.append(text)
-            emitted.append((
-                "data: " + json.dumps({
-                    "type": "text_narration",
-                    "reply_id": reply_id,
-                    "content": text,
-                }, ensure_ascii=False) + "\n\n",
-                None,
-            ))
-        return emitted
-
-    async def _flush_text_call(reply_id: str):
-        for flushed_event, visible_delta in _take_text_call_events(reply_id):
-            if visible_delta:
-                _collect_visible_text_delta(visible_delta)
-            yield flushed_event
-
-    async def _flush_all_text_calls():
-        for buffered_reply_id in list(text_call_buffers):
-            async for flushed_event in _flush_text_call(buffered_reply_id):
-                yield flushed_event
+            blocks.append({
+                "block_id": block["block_id"],
+                "content": block["text"],
+            })
+            narration_texts.append(block["text"])
+            demoted_keys.add(f"{ledger['seq']}:{block['block_id']}")
+        if not blocks:
+            return None
+        # 同步剔除 content_parts 中已降级的文本块（组件与其余正文不动）；
+        # 原地切片赋值保持同一 list 对象，敏感拦截处的整体重绑定不受影响
+        collected_content_parts[:] = [
+            p for p in collected_content_parts
+            if p.get("_bk") not in demoted_keys
+        ]
+        return (
+            "data: "
+            + json.dumps({
+                "type": "text_narration_reclassify",
+                "reply_id": reply_id,
+                "blocks": blocks,
+            }, ensure_ascii=False)
+            + "\n\n"
+        )
 
     # 本轮编排流是否出现过 error 事件（前端文案兜底 + 落库兜底的触发标志）
     error_occurred = False
@@ -1389,26 +1544,50 @@ async def generate_response(
 
                 reply_id = str(payload.get("reply_id") or "") if payload else ""
                 if event_type == "MODEL_CALL_START" and reply_id:
-                    # 防御异常事件序列：上一个 call 未结束时先按已有信息收尾
-                    async for flushed_event in _flush_text_call(reply_id):
-                        yield flushed_event
-                    text_call_buffers[reply_id] = {
-                        "blocks": [], "current": None, "has_tool": False,
+                    # 防御异常事件序列：上一个 call 未结束时先按已有信息改判收尾
+                    pending = text_call_ledgers.pop(reply_id, None)
+                    if pending and pending["has_tool"]:
+                        reclassify_ev = _apply_reclassify(reply_id, pending)
+                        if reclassify_ev:
+                            yield reclassify_ev
+                    call_seq += 1
+                    text_call_ledgers[reply_id] = {
+                        "seq": call_seq, "blocks": [], "current": None,
+                        "has_tool": False,
                     }
                 if (
                     event_type in {
                         "TEXT_BLOCK_START", "TEXT_BLOCK_DELTA", "TEXT_BLOCK_END",
                     }
-                    and reply_id in text_call_buffers
+                    and reply_id in text_call_ledgers
                 ):
-                    _buffer_text_event(reply_id, event_type, event_str, payload)
-                    # 是否正文需等本 model call 结束、确认有无工具调用后决定
-                    continue
-                if event_type.startswith("TOOL_") and reply_id in text_call_buffers:
-                    text_call_buffers[reply_id]["has_tool"] = True
+                    # 仅记账不拦截：正文照常流式透传，性质由 call 结束时改判
+                    _record_text_event(reply_id, event_type, payload)
+                if event_type.startswith("TOOL_") and reply_id in text_call_ledgers:
+                    text_call_ledgers[reply_id]["has_tool"] = True
+                # 累积工具入参碎片与名称：TOOL_CALL_END 时提取/合成 description
+                # （名称只在 CALL_START 记录：RESULT_START 晚于 CALL_END，记了也用不上）
+                if event_type == "TOOL_CALL_START" and payload:
+                    # 首个工具调用出现时懒加载用户级技能中文标签（一次 Redis 读）
+                    if not user_skill_labels_loaded:
+                        user_skill_labels_loaded = True
+                        user_skill_labels = await _load_user_skill_labels()
+                    tcid = str(payload.get("tool_call_id") or "")
+                    if tcid and payload.get("tool_call_name"):
+                        tool_call_names[tcid] = str(payload.get("tool_call_name"))
+                if event_type == "TOOL_CALL_DELTA" and payload:
+                    tcid = str(payload.get("tool_call_id") or "")
+                    if tcid:
+                        tool_call_args[tcid] = (
+                            tool_call_args.get(tcid, "")
+                            + str(payload.get("delta") or "")
+                        )
                 if event_type in {"MODEL_CALL_END", "REPLY_END"} and reply_id:
-                    async for flushed_event in _flush_text_call(reply_id):
-                        yield flushed_event
+                    ledger = text_call_ledgers.pop(reply_id, None)
+                    if ledger and ledger["has_tool"]:
+                        reclassify_ev = _apply_reclassify(reply_id, ledger)
+                        if reclassify_ev:
+                            yield reclassify_ev
 
                 if event_type == "input_llm_403":
                     # 输入围栏命中（预检与意图链路并行执行，编排层汇合检查
@@ -1522,6 +1701,20 @@ async def generate_response(
                         # 解析段用本行上方取好的 event_type（原值），不受改写影响
                         payload["type"] = "tool_narration"
                         payload["narration_type"] = event_type
+                        if event_type == "TOOL_CALL_END":
+                            # 后端代前端完成入参拼装与描述提取：模型写了
+                            # description 用之，缺失则按已知字段合成短标签，
+                            # 前端可直接渲染、无需自行累积解析入参 JSON
+                            tcid = str(payload.get("tool_call_id") or "")
+                            desc = _tool_display_description(
+                                tool_call_names.pop(tcid, payload.get("tool_call_name")),
+                                tool_call_args.pop(tcid, ""),
+                                user_skill_labels,
+                            )
+                            if desc:
+                                # description 前置为事件首字段：长事件行里
+                                # 折叠标题一眼可见（不然后加键总排在末尾）
+                                payload = {"description": desc, **payload}
                         event_str = (
                             "data: "
                             + json.dumps(payload, ensure_ascii=False)
@@ -1536,9 +1729,13 @@ async def generate_response(
                             final_output_parts.append(payload.get("content", ""))
 
                         if event_type == "TEXT_BLOCK_DELTA":
-                            # 未被 model call 缓冲的旧式/异常序列事件，仍按正文收集；
-                            # 缓冲事件只在 flush 判定为正文时进入这里
-                            _collect_visible_text_delta(payload.get("delta", ""))
+                            # 正文流式增量收为 text part：_bk 相同（同块）才合并，
+                            # 跨块/跨 call 不并；后置改判时按 _bk 从
+                            # content_parts 剔除已降级块
+                            _collect_visible_text_delta(
+                                payload.get("delta", ""),
+                                _current_block_key(reply_id),
+                            )
 
                         if event_type == "policy_qa_citations":
                             collected_citations.extend(payload.get("citations") or [])
@@ -1566,11 +1763,6 @@ async def generate_response(
                     except Exception:
                         logger.debug("[chat_service] 事件解析跳过", exc_info=True)
 
-            # 异常序列缺少 MODEL_CALL_END/REPLY_END 时，流末统一收尾；
-            # 正常路径下缓冲区已空，这里不会产生额外事件
-            async for flushed_event in _flush_all_text_calls():
-                yield flushed_event
-
             final_output = "\n".join(final_output_parts).strip()
             # 无 summary 时用失败终止事件文本兜底，保证失败轮次也有 assistant 记录
             if not final_output:
@@ -1580,9 +1772,13 @@ async def generate_response(
             if not final_output and error_occurred:
                 final_output = chosen_error_message
 
-            # content_parts 兜底：整轮没收到正文流式 delta（降级链路只发
-            # summary）时，用 final_output 补一个 text part，保证不缺正文
-            if not text_delta_seen and final_output:
+            # content_parts 兜底：整轮没有任何可见正文 text part（降级链路只发
+            # summary，或全部文本被改判为旁白）时，用 final_output 补一个 text
+            # part，保证不缺正文
+            if final_output and not any(
+                p.get("type") == "text" and p.get("content")
+                for p in collected_content_parts
+            ):
                 collected_content_parts.append({
                     "type": "text",
                     "content": final_output,
@@ -1656,9 +1852,7 @@ async def generate_response(
                 "sensitiveBlocked": output_blocked,
             })
     except asyncio.CancelledError:
-        # 中断前把已缓冲文本按当时是否有工具调用收尾，避免正文落库丢失
-        async for flushed_event in _flush_all_text_calls():
-            yield flushed_event
+        # 后置改判方案下文本已流式下发；中断时未判定块保持已见状态（正文）
         # 中断时吞掉 CancelledError，进入 finally 做清理（不重新 raise，让流优雅结束）
         aborted = True
         abort_reason = _abort_reason_of(cancel_event, _last_redis_stopped)
@@ -1673,9 +1867,6 @@ async def generate_response(
                 f"[chat_service] 会话异常中断 session={session_id} reason={abort_reason}"
             )
     except Exception:
-        # 异常退出前同样收尾缓冲事件，已确认的正文不因缓冲而丢失
-        async for flushed_event in _flush_all_text_calls():
-            yield flushed_event
         # 兜底：主链路未预期异常此前会裸断流（无 error 事件、无总结、无 user_abort）。
         # 吞掉异常复用中断收尾：finalize 落库已产出内容，finally 发 user_abort 事件
         logger.exception(f"[chat_service] 会话内部异常 session={session_id}")
