@@ -27,6 +27,30 @@ def _chunk(text: str, is_last: bool = False) -> ToolChunk:
     return ToolChunk(content=[TextBlock(type="text", text=text)], is_last=is_last)
 
 
+def _normalize_confirm_schema(schema: Dict[str, Any]) -> Dict[str, Any]:
+    """统一 feedback_confirm 契约：按钮只由 options 生成，details 摘要降级进 subtitle。"""
+    normalized = dict(schema or {})
+    if normalized.get("options"):
+        return normalized
+    details = normalized.get("details")
+    if not isinstance(details, list) or not details:
+        return normalized
+    lines = []
+    for item in details:
+        if isinstance(item, dict):
+            label = str(item.get("label") or "").strip()
+            value = str(item.get("value") or "").strip()
+            lines.append(f"{label}：{value}" if label else value)
+        else:
+            lines.append(str(item))
+    summary = "；".join([line for line in lines if line])
+    subtitle = str(normalized.get("subtitle") or "").strip()
+    normalized["subtitle"] = f"{subtitle} ｜ {summary}" if subtitle and summary else (summary or subtitle)
+    normalized["options"] = [{"label": str(normalized.get("confirmText") or "确认"), "value": "confirm"}]
+    normalized.pop("details", None)
+    return normalized
+
+
 async def _feedback_card_stream(
     session_id: str,
     card_type: str,
@@ -39,6 +63,16 @@ async def _feedback_card_stream(
 
     feedbackId 塞进 schema 下发，前端回传时据此对账。
     """
+    if card_type == "feedback_confirm":
+        schema = _normalize_confirm_schema(schema)
+        if not schema.get("options"):
+            yield _chunk(json.dumps({
+                "status": "error",
+                "message": "feedback_confirm 缺少 options：请传 options=[{label,value}]，"
+                           "仅有确认动作的摘要卡传单个选项 [{label:\"确认\", value:\"confirm\"}]",
+            }, ensure_ascii=False), is_last=True)
+            return
+
     feedback_id = str(uuid.uuid4())
     payload: Dict[str, Any] = {
         "type": "feedback_chart",

@@ -106,8 +106,9 @@ class SessionService:
         由上层用本轮消费的文件名构建；非纯文件轮为空串。
 
         Returns:
-            {"user_message_id": int|None, "assistant_message_id": int|None}
-            （MySQL DAO 返回；供上传文件回填 message_id 与生成文件关联 assistant 消息）。
+            {"user_message_id": int|None, "assistant_message_id": int|None,
+             "name_backfilled": bool, "session_name": str}
+            （MySQL DAO 返回；供上传文件回填 message_id 与会话标题写回）。
         """
         return await self.dao.append_messages(
             session_id, user_id, messages, name_hint=name_hint
@@ -134,6 +135,28 @@ class SessionService:
     ) -> bool:
         """修改会话名称。返回 False 表示会话不存在。"""
         return await self.dao.rename_session(user_id, session_id, name)
+
+    async def apply_generated_title(
+        self, session_id: str, user_id: str, old_name: str, new_name: str
+    ) -> bool:
+        """CAS 写回 LLM 生成标题（仅当会话名仍为规则名时生效）。
+
+        DAO 未实现该方法时返回 False（保留规则名，不影响主流程）。
+        """
+        method = getattr(self.dao, "apply_generated_title", None)
+        if method is None:
+            return False
+        return await method(session_id, user_id, old_name, new_name)
+
+    async def search_messages(
+        self, user_id: str, keyword: str,
+        page: int = 1, page_size: int = 20,
+    ) -> dict:
+        """按关键词搜索用户消息，返回 {"items": [...], "total": 组总数}。"""
+        method = getattr(self.dao, "search_messages", None)
+        if method is None:
+            return {"items": [], "total": 0}
+        return await method(user_id, keyword, page, page_size)
 
     async def delete_session(self, user_id: str, session_id: str) -> bool:
         """删除会话。返回 False 表示会话不存在。"""

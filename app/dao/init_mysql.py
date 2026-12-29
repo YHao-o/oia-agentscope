@@ -61,6 +61,8 @@ CREATE TABLE IF NOT EXISTS messages (
 
 CREATE INDEX idx_messages_session_id ON messages(session_id);
 CREATE INDEX idx_messages_timestamp ON messages(session_id, timestamp);
+-- 会话搜索用全文索引：ngram 分词支持中文短语（重复创建报 1061 被下方兼容逻辑忽略）
+CREATE FULLTEXT INDEX ft_messages_content ON messages(content) WITH PARSER ngram;
 
 CREATE TABLE IF NOT EXISTS session_files (
     id           BIGINT AUTO_INCREMENT PRIMARY KEY,

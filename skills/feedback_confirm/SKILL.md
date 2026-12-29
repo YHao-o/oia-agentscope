@@ -1,8 +1,8 @@
 ---
 name: feedback_confirm
 description: |
-  二选一确认卡片技能：渲染 feedback_confirm 交互卡片并暂停等待用户选择，收到反馈后同轮继续处理。
-  Use when: 需要用户在两个明确选项中做出选择（二选一确认、办理方式选择、方案取舍等场景）。
+  确认卡片技能：渲染 feedback_confirm 交互卡片并暂停等待用户选择，收到反馈后同轮继续处理。
+  Use when: 需要在明确选项中做选择（二选一确认、办理方式选择、方案取舍），或方案摘要后仅需用户确认。
 license: MIT
 metadata:
   source: skill-dir
@@ -10,13 +10,13 @@ metadata:
     - render_feedback_card
 ---
 
-# 二选一确认卡片 Skill
+# 确认卡片 Skill
 
 ## 功能描述
 
-本技能用于渲染二选一确认卡片（card_type=feedback_confirm）。调用工具后：
+本技能用于渲染确认卡片（card_type=feedback_confirm）。卡片只有一套契约：**按钮只由 `schema.options` 生成**（1~2 项，仅有确认动作时传一项「确认」），摘要类信息放 `subtitle`；`feedbackId` 由后端注入，无需模型传。调用工具后：
 
-1. 卡片立即发送给用户（含标题、副标题、两个选项按钮）
+1. 卡片立即发送给用户（含标题、副标题、选项按钮）
 2. 工具挂起等待用户点击选择（默认 300 秒超时）
 3. 用户选择后，工具返回选择结果，智能体在同一轮对话内继续推理
 
@@ -46,7 +46,7 @@ metadata:
 | 参数 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | card_type | string | 是 | 固定为 "feedback_confirm" |
-| schema | object | 是 | 卡片数据：title（卡片标题）、subtitle（副标题/引导语）、options（选项数组，每项含 label 显示文案与 value 选项标识） |
+| schema | object | 是 | 卡片数据：title（卡片标题）、subtitle（副标题/引导语，摘要类卡片把要点写这里）、options（选项数组，1~2 项，每项含 label 显示文案与 value 选项标识） |
 | title | string | 否 | 卡片标题，优先级高于 schema.title |
 
 **返回格式**:
@@ -92,7 +92,8 @@ metadata:
 
 1. **必须调用工具**: 需要用户二选一时必须调用 render_feedback_card，不要直接输出文字让用户回复
 2. **card_type 固定**: 必须传 "feedback_confirm"，否则前端无法渲染对应组件
-3. **options 恰好两项**: 本卡片面向二选一场景，options 数组应包含且仅包含 2 个选项
+3. **options 只放 1~2 项**: 二选一传两项；方案摘要等只需确认的场景传一项 `{"label": "确认", "value": "confirm"}`
+4. **不要用 details**: 摘要内容写进 `subtitle` 文本，`details` 字段不再使用（仅作兼容会被归一化成单选项，摘要自动并入 subtitle）
 4. **label/value 对应**: label 为用户可见文案，value 为程序化标识，用户选择后以 value 回传
 5. **同轮恢复**: 工具返回后智能体在同一轮内继续推理，应根据 payload 中用户的选择直接给出后续回答，不要重复发问
 6. **超时处理**: 返回 status=timeout 时应友好告知用户等待超时，请用户重新发起

@@ -26,6 +26,18 @@ models:
       temperature: 0.3
       max_tokens: 20000
 
+  # 会话标题生成专用模型（可选；本段缺省时回退 intent_recognizer 配置）
+  # 新会话首轮结束后结合输入/输出生成 ≤20 字标题；
+  # 参数强制 max_tokens=64 / temperature=0.1（代码内覆盖），思考恒关
+  # title_generator:
+  #   provider: 'openai'
+  #   model_name: '${LLM_MODEL_NAME_TITLE}'
+  #   base_url: '${LLM_BASE_URL_TITLE}'
+  #   api_key: '${LLM_API_KEY_TITLE}'
+  #   parameters:
+  #     temperature: 0.1
+  #     max_tokens: 64
+
   # 输入围栏预检专用模型（llm-403 预检）
   # 用户输入直发本模型做 max_tokens=1 最小探测，仅关心推理引擎内容安全
   # 检查（403）是否放行，不消费输出；可配更便宜/更快的模型。

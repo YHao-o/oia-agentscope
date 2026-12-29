@@ -44,6 +44,39 @@ async def list_sessions(
     })
 
 
+@router.get("/sessions/search")
+async def search_sessions(
+    request: Request,
+    keyword: str = Query(..., min_length=1, max_length=100, description="搜索关键词"),
+    page: int = Query(1, ge=1, description="页码，从 1 开始"),
+    page_size: int = Query(20, ge=1, le=50, description="每页条数，默认 20，最大 50"),
+    user: dict = Depends(current_user),
+):
+    """全量会话搜索：按关键词命中消息，返回会话级摘要分页。
+
+    摘要为命中词前 10 / 后 20 字符；同一 message_pair_id 只返回第一次
+    命中的段落；按命中时间倒序分页（组粒度）。依赖 messages.content
+    上的 ngram 全文索引（单字符/索引不可用时自动回退 LIKE）。
+    """
+    service = _get_session_service(request)
+    kw = keyword.strip()
+    if not kw:
+        return error_response(400, "关键词不能为空")
+    result = await service.search_messages(user.get("user_id"), kw, page, page_size)
+    total = result["total"]
+    total_pages = (total + page_size - 1) // page_size
+    return success_response({
+        "items": result["items"],
+        "pagination": {
+            "page": page,
+            "page_size": page_size,
+            "total": total,
+            "total_pages": total_pages,
+            "has_more": page < total_pages,
+        },
+    })
+
+
 @router.put("/sessions/{session_id}/pin")
 async def pin_session(
     session_id: str,

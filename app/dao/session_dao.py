@@ -50,7 +50,7 @@ class SessionDAO:
     async def append_messages(
         self, session_id: str, user_id: str, new_messages: list[dict],
         name_hint: str = "",
-    ) -> None:
+    ) -> Optional[dict]:
         """向会话历史追加消息并更新元信息/有序集合。
 
         Args:
@@ -59,6 +59,12 @@ class SessionDAO:
             new_messages: 要追加的消息列表 [{role, content, timestamp}]
             name_hint: 纯文件轮（用户只上传文件、无文本）的会话名回退提示，
                 由上层用本轮消费的文件名构建；非纯文件轮为空串。
+
+        Returns:
+            {"user_message_id": None, "assistant_message_id": None,
+             "name_backfilled": 本轮是否把此前为空的会话名补成了 session_name,
+             "session_name": 本轮落库后的会话名}（与 MySQL DAO 返回结构同构，
+            id 字段恒 None：Redis 无自增 id）。
         """
         now = datetime.now(timezone.utc)
         now_ts = int(now.timestamp())
@@ -90,6 +96,7 @@ class SessionDAO:
                         return raw_text[:50] if len(raw_text) > 50 else raw_text
             return name_hint[:50] if name_hint else ""
 
+        name_backfilled = False
         if existed:
             existed_meta = json.loads(existed)
             created_at = existed_meta.get("created_at", now_str)
@@ -99,10 +106,12 @@ class SessionDAO:
             # （避免会话名永远停留在空，前端显示"未命名会话"）
             if not (name or "").strip():
                 name = _first_user_name()
+                name_backfilled = bool(name)
         else:
             created_at = now_str
             latest_trace_id = ""
             name = _first_user_name()
+            name_backfilled = bool(name)
 
         meta = {
             "user_id": user_id,
@@ -119,6 +128,13 @@ class SessionDAO:
         # 更新用户会话有序集合
         await self.redis.zadd(self._user_sessions_key(user_id), {session_id: now_ts})
         await self.redis.expire(self._user_sessions_key(user_id), self.ttl)
+
+        return {
+            "user_message_id": None,
+            "assistant_message_id": None,
+            "name_backfilled": name_backfilled,
+            "session_name": name,
+        }
 
     # ---- Agent state ----
 
@@ -189,6 +205,27 @@ class SessionDAO:
                 self.ttl,
                 json.dumps(meta, ensure_ascii=False),
             )
+
+    async def apply_generated_title(
+        self, session_id: str, user_id: str, old_name: str, new_name: str
+    ) -> bool:
+        """CAS 写回 LLM 生成标题：仅当会话名仍为 old_name 时改写。
+
+        与 MySQL DAO 同语义：用户手动改过名/会话不存在时不生效。
+        """
+        meta_raw = await self.redis.get(self._meta_key(session_id))
+        if not meta_raw:
+            return False
+        meta = json.loads(meta_raw)
+        if meta.get("user_id") != user_id or meta.get("name", "") != old_name:
+            return False
+        meta["name"] = new_name
+        await self.redis.setex(
+            self._meta_key(session_id),
+            self.ttl,
+            json.dumps(meta, ensure_ascii=False),
+        )
+        return True
 
     async def session_exists(self, session_id: str) -> bool:
         """检查 session 是否存在。"""

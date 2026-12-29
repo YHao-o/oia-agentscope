@@ -36,6 +36,11 @@ from app.services.file_change_detector import diff, filter_allowed, resolve_allo
 from app.services.langfuse_service import LangfuseService, derive_trace_id
 from app.services.agent_state_store import persist_agent_state
 from app.services.round_state import RoundState
+from app.services.session_title_service import (
+    cancel_title_prefetch,
+    settle_session_title,
+    start_title_prefetch,
+)
 from app.services.sensitive_service import (
     SENSITIVE_BLOCK_MESSAGE,
     build_message_replace_event,
@@ -375,6 +380,8 @@ async def _persist_conversation_history(
     content_parts: Optional[List[dict]] = None,
     round_state: Optional[RoundState] = None,
     round_start: Optional[str] = None,
+    model_config: Optional[dict] = None,
+    title_prefetch: Optional[asyncio.Task] = None,
 ) -> Optional[dict]:
     """持久化本轮对话历史（用户输入 + 智能体输出）。
 
@@ -394,7 +401,8 @@ async def _persist_conversation_history(
     未传 round_start 时 user 行回退 now_str（兼容调用方/测试）。
 
     Returns:
-        {"user_message_id": int|None, "assistant_message_id": int|None}，失败为 None。
+        {"user_message_id": int|None, "assistant_message_id": int|None,
+         "name_backfilled": bool, "session_name": str}，失败为 None。
     """
     if not (session_service and session_id and user_id):
         missing = []
@@ -408,6 +416,7 @@ async def _persist_conversation_history(
         return None
 
     persist_result: Optional[dict] = None
+    user_input = ""
     try:
         now_str = datetime.now(_BEIJING_TZ).strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
         user_input = _extract_user_input(messages)
@@ -499,6 +508,20 @@ async def _persist_conversation_history(
             )
     except Exception:
         logger.exception("[chat_service] 持久化对话历史失败")
+
+    # 会话标题写回：本轮补写了会话名（新会话首轮 / 存量空名）→ 内联写回预取
+    # 已生成的标题（超时转异步兜底）；否则取消预取，不留孤儿任务
+    if isinstance(persist_result, dict) and persist_result.get("name_backfilled"):
+        await settle_session_title(
+            session_service, session_id, user_id,
+            rule_name=str(persist_result.get("session_name") or ""),
+            user_input=user_input,
+            assistant_output=final_output,
+            title_prefetch=title_prefetch,
+            model_config=model_config,
+        )
+    else:
+        cancel_title_prefetch(title_prefetch)
 
     # 回填上传文件的 message_id（失败仅告警，不影响主流程）
     # isinstance 兜底：session_service 为 duck-typed 注入，非 dict 返回值不打断主流程
@@ -1387,6 +1410,24 @@ async def generate_response(
     # 每请求独立对象，替代 orchestrator 单例上的 last_* 属性，
     # 并发请求互不覆盖（修复上传文件绑定被竞态清零的问题）
     round_state = RoundState()
+
+    # 会话标题预取：新会话首轮（历史无 user 消息）在流式开始即后台生成标题，
+    # LLM 调用隐藏在流式期间完成（enable_thinking=False）；persist 确认本轮
+    # 补写会话名后内联写回（详见 session_title_service）。预取未消费则取消，
+    # 不留孤儿任务。历史里的空文本 user 行（纯文件轮）同样视作"已有首轮"，
+    # 不会误触发。必须在 set_serial 之后创建：create_task 拷贝当前上下文，
+    # 早于此处则预取任务里的标题调用带不上 app_serial_number 流水号。
+    title_prefetch_task: Optional[asyncio.Task] = None
+    if (
+        session_service and session_id and user_id
+        and not any(m.get("role") == "user" for m in history_messages)
+    ):
+        title_prefetch_task = start_title_prefetch(
+            _extract_user_input(messages),
+            lambda: "\n".join(final_output_parts),
+            getattr(orchestrator_service, "_model_config", None),
+        )
+
     history_task = None
     archive_task = None
     files_emitted = False
@@ -1404,6 +1445,8 @@ async def generate_response(
             content_parts=_group_parts_by_reply(collected_content_parts),
             round_state=round_state,
             round_start=round_start_str,
+            model_config=getattr(orchestrator_service, "_model_config", None),
+            title_prefetch=title_prefetch_task,
         )
 
     async def archive_files(persist_ids, completed_files=None):

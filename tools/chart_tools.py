@@ -314,6 +314,13 @@ def render_generic_card(raw_input: Any = None, description: str = "", **kwargs) 
         card_type = inp.get("cardType", "generic")
         title = inp.get("title", "")
 
+        if str(card_type).startswith("feedback_"):
+            # feedback_* 必须由 render_feedback_card 下发：缺 feedbackId 的卡片前端无法回传，只能干等超时
+            logger.warning(f"[{RENDER_GENERIC_CARD}] 拒绝下发 feedback 卡片: {card_type}")
+            return ToolResponse(content=[TextBlock(type="text", text=json.dumps({
+                "error": f"{card_type} 卡片必须调用 render_feedback_card 发送（需要 feedbackId 才能同轮恢复）",
+            }, ensure_ascii=False))])
+
         component = {
             "type": "chart",
             "chartType": card_type,

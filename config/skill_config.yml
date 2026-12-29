@@ -19,7 +19,7 @@ skills:
     description: "根据公司内部制度文件知识库回答问题"
   - name: feedback_confirm
     directory: ./skills/feedback_confirm
-    description: "二选一确认卡片技能：渲染 feedback_confirm 交互卡片并暂停等待用户选择，收到反馈后同轮继续处理。"
+    description: "确认卡片技能：渲染 feedback_confirm 交互卡片（二选一或单选项确认）并暂停等待用户选择，收到反馈后同轮继续处理。"
   - name: excel-xlsx
     directory: ./skills/excel-xlsx
     description: "Excel/XLSX 工作簿处理：创建、检查、编辑表格文件，保障公式、日期、类型与格式可靠。"

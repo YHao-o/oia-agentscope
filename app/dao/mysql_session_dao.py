@@ -236,7 +236,9 @@ class SessionDAO:
 
         Returns:
             {"user_message_id": 本轮 user 消息自增 id（供上传文件回填），
-             "assistant_message_id": 本轮 assistant 消息自增 id}；
+             "assistant_message_id": 本轮 assistant 消息自增 id，
+             "name_backfilled": 本轮是否把此前为空的会话名补成了 session_name，
+             "session_name": 本轮落库后的会话名}；
             本轮没有对应角色的消息时相应 id 为 None。
         """
         now = datetime.now(_BEIJING_TZ)
@@ -283,6 +285,13 @@ class SessionDAO:
                                     )
                         return name_hint[:50] if name_hint else ""
 
+                    # 会话标题写回依据：本轮是否把此前为空的会话名补成了
+                    # session_name（name_backfilled）。新建行的最终 name 以下方
+                    # 3) 元信息 UPDATE 为准（与 _first_user_name 的 name_hint
+                    # 回退可能不同）
+                    name_backfilled = False
+                    session_name = ""
+
                     if not row:
                         name = _first_user_name()
                         agent_ids_init = (
@@ -306,6 +315,12 @@ class SessionDAO:
                                 "WHERE session_id = %s AND (name IS NULL OR name = '')",
                                 (backfill_name, now, session_id),
                             )
+                            name_backfilled = True
+                            session_name = backfill_name
+                        else:
+                            session_name = row.get("name") or ""
+                    else:
+                        session_name = row.get("name") or ""
 
                     # 2) 插入消息（含 agent_ids），记录本轮 user/assistant
                     #    消息的自增 id
@@ -393,6 +408,9 @@ class SessionDAO:
                             "WHERE session_id = %s",
                             (name, count, now, session_id),
                         )
+                        # 新建行最终 name 以本 UPDATE 为准
+                        session_name = name
+                        name_backfilled = bool(name)
                     else:
                         # 已存在会话：合并旧 agent_ids 与本轮 agent_ids（去重保序）
                         old_agent_ids = _parse_json_list(row.get("agent_ids"))
@@ -412,6 +430,8 @@ class SessionDAO:
                     return {
                         "user_message_id": user_message_id,
                         "assistant_message_id": assistant_message_id,
+                        "name_backfilled": name_backfilled,
+                        "session_name": session_name,
                     }
                 except Exception:
                     await conn.rollback()
@@ -728,6 +748,154 @@ class SessionDAO:
                 )
                 await conn.commit()
                 return cur.rowcount > 0
+
+    async def apply_generated_title(
+        self, session_id: str, user_id: str, old_name: str, new_name: str
+    ) -> bool:
+        """CAS 写回 LLM 生成标题：仅当会话名仍为 old_name 且未软删时改写。
+
+        用户手动改过名 / 会话被删除时不生效（返回 False）。
+        不更新 updated_at：标题写回应保持本轮 persist 的列表排序。
+        """
+        async with self.pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+                await cur.execute(
+                    "UPDATE sessions SET name = %s "
+                    "WHERE session_id = %s AND user_id = %s AND name = %s "
+                    "AND deleted_at IS NULL",
+                    (new_name, session_id, str(user_id), old_name),
+                )
+                changed = cur.rowcount > 0
+                await conn.commit()
+                return changed
+
+    # ================================================================
+    # 会话搜索
+    # ================================================================
+
+    @staticmethod
+    def _build_snippet(
+        content: str, keyword: str, before: int = 10, after: int = 20,
+    ) -> str:
+        """截取命中词前 before / 后 after 字符的摘要窗口，截断处加省略号。"""
+        content = content or ""
+        pos = content.find(keyword)
+        if pos < 0:
+            pos = 0
+        start = max(0, pos - before)
+        end = min(len(content), pos + len(keyword) + after)
+        snippet = content[start:end]
+        if start > 0:
+            snippet = "…" + snippet
+        if end < len(content):
+            snippet = snippet + "…"
+        return snippet
+
+    async def search_messages(
+        self, user_id: str, keyword: str,
+        page: int = 1, page_size: int = 20,
+    ) -> dict:
+        """按关键词搜索当前用户的消息，返回会话级摘要分页。
+
+        - 命中条件：≥2 字走 content 上的 ngram 全文索引（布尔短语匹配，
+          语义等同精确子串）；单字符无法建 bigram，或全文索引不可用时
+          自动回退 LIKE
+        - SQL 侧按 (message_pair_id, 首次命中 id) 去重：同一 pair 仅返回
+          第一次命中（id 最小）行的段落摘要；NULL pair 行各自独立成组
+        - 按首次命中时间倒序，page/page_size 分页（组粒度，翻页不丢结果）
+        - 返回 {"items": [...], "total": 组总数}
+        """
+        kw = (keyword or "").strip().replace('"', "").replace("\\", "").strip()
+        if not kw:
+            return {"items": [], "total": 0}
+        if len(kw) > 100:
+            kw = kw[:100]
+
+        offset = (max(1, page) - 1) * page_size
+
+        def _cond(with_match: bool) -> tuple:
+            if with_match:
+                return (
+                    "MATCH(m2.content) AGAINST (%s IN BOOLEAN MODE)",
+                    f'"{kw}"',
+                )
+            # LIKE 通配符转义（反斜杠已在 kw 清洗阶段移除）
+            escaped = kw.replace("%", "\\%").replace("_", "\\_")
+            return "m2.content LIKE %s", f"%{escaped}%"
+
+        def _page_sql(where: str) -> str:
+            return f"""
+                SELECT m.id, m.role, m.content, m.message_pair_id, m.timestamp,
+                       s.session_id, s.name
+                FROM messages m
+                JOIN sessions s ON s.session_id = m.session_id
+                JOIN (
+                    SELECT MIN(m2.id) AS first_id
+                    FROM messages m2
+                    JOIN sessions s2 ON s2.session_id = m2.session_id
+                    WHERE s2.user_id = %s
+                      AND s2.deleted_at IS NULL
+                      AND m2.deleted_at IS NULL
+                      AND {where}
+                    GROUP BY COALESCE(m2.message_pair_id, CONCAT('__id_', m2.id))
+                ) t ON m.id = t.first_id
+                ORDER BY m.id DESC
+                LIMIT %s OFFSET %s
+            """
+
+        def _count_sql(where: str) -> str:
+            return f"""
+                SELECT COUNT(*) AS total
+                FROM (
+                    SELECT 1
+                    FROM messages m2
+                    JOIN sessions s2 ON s2.session_id = m2.session_id
+                    WHERE s2.user_id = %s
+                      AND s2.deleted_at IS NULL
+                      AND m2.deleted_at IS NULL
+                      AND {where}
+                    GROUP BY COALESCE(m2.message_pair_id, CONCAT('__id_', m2.id))
+                ) t
+            """
+
+        async with self.pool.acquire() as conn:
+            async with conn.cursor(aiomysql.DictCursor) as cur:
+
+                async def _execute(with_match: bool) -> tuple:
+                    where, arg = _cond(with_match)
+                    uid = str(user_id)
+                    await cur.execute(_count_sql(where), (uid, arg))
+                    total = int(
+                        (await cur.fetchone() or {}).get("total", 0) or 0
+                    )
+                    await cur.execute(
+                        _page_sql(where), (uid, arg, page_size, offset),
+                    )
+                    return await cur.fetchall(), total
+
+                try:
+                    rows, total = await _execute(len(kw) >= 2)
+                except Exception:
+                    if len(kw) < 2:
+                        raise
+                    # 全文索引缺失 / ngram 不可用等：回退 LIKE 兜底
+                    logger.warning(
+                        "[session_search] 全文匹配不可用，回退 LIKE keyword=%r",
+                        kw, exc_info=True,
+                    )
+                    rows, total = await _execute(False)
+
+        items = []
+        for row in rows:
+            items.append({
+                "session_id": row["session_id"],
+                "session_name": row.get("name") or "",
+                "message_pair_id": row.get("message_pair_id"),
+                "role": row.get("role"),
+                "snippet": self._build_snippet(row.get("content") or "", kw),
+                "hit_at": row.get("timestamp"),
+            })
+        return {"items": items, "total": total}
 
     # ================================================================
     # 删除会话
