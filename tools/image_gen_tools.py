@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 QWEN_IMAGE_MODEL = "qwen-image-2.1-turbo"
 
 # 工具内部请求超时（秒）：图像生成耗时远高于搜索，放宽到 120s
-_QWEN_IMAGE_TIMEOUT = 120
+_QWEN_IMAGE_TIMEOUT = 240
 
 # n 的上限（服务端支持 1-6，按需求收紧到 4）
 _MAX_IMAGES = 4
